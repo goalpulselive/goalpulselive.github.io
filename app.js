@@ -216,6 +216,7 @@ function renderHeroLiveNow(){
   const others=live.slice(1,4);
   syncScoreSlides(m);
   checkBoundary(m);
+  if(window.GoalPulseCommentary) window.GoalPulseCommentary.updateAndRender(m,{fresh:!!window.__goalpulseLiveData});
   /* Match poster (original layout in the feel of a broadcast match
      poster): left team side, right team side, LIVE in the middle,
      score bar below. Rebuilt on every score refresh, so the poster
@@ -304,6 +305,19 @@ function bblTeamFor(name){
   return BBL_TEAM_PHOTOS.find(t=>t.tokens.some(tok=>n.includes(tok)))||null;
 }
 const GADDAFI_SLIDE={src:"images/gaddafi-psl.jpg",alt:"Gaddafi Stadium Lahore during PSL",credit:"PCB via Wikimedia Commons, CC0"};
+/* Big Bash League background slides — licensable images only
+   (Wikimedia Commons free licenses, credit + source link shown on
+   the slide). Actual BBL match photos and BBL home stadiums; no
+   team logos copied, no generic cricket passed off as BBL. */
+const BBL_SLIDES=[
+ {src:"images/bbl-slide/bbl-mcg-match.jpg",alt:"Big Bash League match at the MCG, Melbourne Stars v Adelaide Strikers",credit:"BBL at the MCG — Totallynotarandomalt69, CC BY 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Melbourne_Stars_vs_Adelaide_Strikers_(MCG)_2026.jpg"},
+ {src:"images/bbl-slide/bbl-fraser-mcgurk-century.jpg",alt:"Jake Fraser-McGurk celebrating his century, Sydney Sixers v Melbourne Renegades Big Bash League match",credit:"BBL Sixers v Renegades — QWisps, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20261222_BBL,_Sixers_v_Renegades_-_05.jpg"},
+ {src:"images/bbl-slide/bbl-sutherland-bowling.jpg",alt:"Will Sutherland bowling, Sydney Sixers v Melbourne Renegades Big Bash League match",credit:"BBL Sixers v Renegades — QWisps, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20261222_BBL,_Sixers_v_Renegades_-_08.jpg"},
+ {src:"images/bbl-slide/bbl-wildermuth.jpg",alt:"Jack Wildermuth during Sydney Sixers v Brisbane Heat Big Bash League match",credit:"BBL Sixers v Heat — QWisps, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20261226_Wildermuth_-_01.jpg"},
+ {src:"images/bbl-slide/bbl-scg-night.jpg",alt:"Sydney Cricket Ground at night, home of the Sydney Sixers",credit:"Sydney Cricket Ground — Halfang, CC BY-SA 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Sydney_cricket_ground_at_night.jpg"},
+ {src:"images/bbl-slide/bbl-adelaide-oval.jpg",alt:"Adelaide Oval, home of the Adelaide Strikers",credit:"Adelaide Oval — Trentino Priori, CC BY-SA 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Adelaide_Oval_-_panoramio_(cropped).jpg"},
+ {src:"images/bbl-slide/bbl-gabba.jpg",alt:"The Gabba Brisbane during a cricket match, home of the Brisbane Heat",credit:"The Gabba — Rae Allen, CC BY 2.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:The_Gabba_Panorama.jpg"}
+];
 const CRICKET_SLIDES=[HERO_PHOTOS.cricket[0],HERO_PHOTOS.cricket[1],
  {src:"images/cricket-action.jpg",alt:"Cricket match action",credit:"Suzy Hazelwood / Pexels"}];
 const FOOTBALL_SLIDES=[HERO_PHOTOS.football[0],HERO_PHOTOS.football[1],
@@ -325,9 +339,10 @@ function slideSetForMatch(m){
   }
   if(m.sport==="football") return {key:"football",slides:FOOTBALL_SLIDES};
   const bblHome=bblTeamFor(m.home),bblAway=bblTeamFor(m.away);
-  if(bblHome||bblAway){
+  const leagueIsBbl=/big bash|\bbbl\b/.test(league);
+  if(bblHome||bblAway||leagueIsBbl){
     const seen=new Set(),slides=[];
-    [...(bblHome?bblHome.photos:[]),...(bblAway?bblAway.photos:[]),HERO_PHOTOS.cricket[0],HERO_PHOTOS.cricket[1]]
+    [...(bblHome?bblHome.photos:[]),...(bblAway?bblAway.photos:[]),...BBL_SLIDES]
       .forEach(sl=>{if(!seen.has(sl.src)){seen.add(sl.src);slides.push(sl);}});
     return {key:"bbl:"+String(m.home).toLowerCase()+":"+String(m.away).toLowerCase(),slides};
   }
@@ -377,7 +392,7 @@ function startScoreSlides(){
   if(reduced||scoreSlideTimer) return;
   scoreSlideTimer=setInterval(()=>{if(!document.hidden&&currentSlides.length>1)showScoreSlide(scoreSlideIdx+1);},6000);
 }
-if(typeof window!=="undefined") window.GoalPulseSlides={slideSetForMatch,syncScoreSlides,showScoreSlide,renderMatchBanner,teamColor,posterColors,posterSidePhoto,renderHeroLiveNow,
+if(typeof window!=="undefined") window.GoalPulseSlides={slideSetForMatch,syncScoreSlides,showScoreSlide,renderMatchBanner,teamColor,posterColors,posterSidePhoto,renderHeroLiveNow,BBL_SLIDES,
   getState:()=>({key:currentSlideKey,idx:scoreSlideIdx,srcs:currentSlides.map(s=>s.src)})};
 
 function renderRows(el,rows,score){

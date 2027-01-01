@@ -606,3 +606,32 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
  .poster-score{font-size:clamp(17px,5vw,27px)}
  .poster-clock{max-width:88px;padding:0 5px}
 }
+
+/* ===== Live Updates — Auto Commentary feed under the poster (1 Jan 2027) =====
+   Entries are generated from live score updates only (not official
+   ball-by-ball commentary). Latest entry on top, feed scrolls inside
+   its own box so it never pushes or overlaps the poster. */
+.live-commentary{grid-column:1/-1;background:linear-gradient(120deg,#081426,#0e2147 60%,#2a0d16);border:1px solid rgba(255,255,255,.16);border-left:6px solid #e51d2e;border-radius:22px;padding:20px 24px 16px;color:#fff;box-shadow:0 22px 48px rgba(0,0,0,.45);min-width:0}
+.lc-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.lc-live{background:#e51d2e;color:#fff;font-weight:900;letter-spacing:.8px;font-size:13px;padding:7px 13px;border-radius:999px;animation:liveBlink 1.4s ease-in-out infinite;white-space:nowrap}
+.lc-live.next{background:#f26d00;animation:none}
+.lc-head strong{font-size:clamp(19px,2.2vw,26px);letter-spacing:.2px}
+.lc-head small{color:#ffb26b;font-weight:800;font-size:13px;overflow-wrap:break-word}
+.lc-note{margin:10px 0 4px;color:#c9d8f2;font-size:13px;line-height:1.55}
+.lc-wait{color:#dbe6f7;font-weight:700;margin:14px 0 6px}
+.lc-feed{list-style:none;margin:10px 0 4px;padding:0;max-height:340px;overflow-y:auto;scrollbar-width:thin}
+.lc-item{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;padding:13px 2px;border-top:1px solid rgba(255,255,255,.14);align-items:start}
+.lc-item:first-child{border-top:0}
+.lc-tag{background:#f26d00;color:#fff;font-weight:900;font-size:11.5px;letter-spacing:.7px;text-align:center;padding:7px 6px;border-radius:10px;overflow-wrap:break-word}
+.lc-body{min-width:0}
+.lc-body p{margin:0;font-size:16px;line-height:1.55;color:#f2f6ff;overflow-wrap:break-word}
+.lc-body small{display:block;margin-top:4px;color:#9fb6d9;font-weight:700;font-size:12px}
+@media(max-width:640px){
+ .live-commentary{padding:18px 16px 12px;border-radius:18px}
+ .lc-feed{max-height:300px}
+ .lc-item{grid-template-columns:78px minmax(0,1fr);gap:10px;padding:11px 0}
+ .lc-tag{font-size:10.5px;padding:6px 4px}
+ .lc-body p{font-size:14.5px}
+ .lc-head small{flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce){.lc-live{animation:none}}
