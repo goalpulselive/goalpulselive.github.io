@@ -220,10 +220,161 @@
     return result;
   }
 
+  /* ---- ESPN public cricket API (no key) ----
+     Documented public endpoints (undocumented by ESPN, no auth):
+       header:    site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket
+       scoreboard: site.api.espn.com/apis/site/v2/sports/cricket/{seriesId}/scoreboard
+       summary:    site.api.espn.com/apis/site/v2/sports/cricket/{seriesId}/summary?event={eventId}
+     Summary rosters carry each player's per-innings linescores
+     (batted/bowled, runs, ballsFaced, dismissalCard, conceded,
+     wickets...), which gives real batter/bowler/out names. Series
+     ids are discovered from the header by team names; known franchise
+     ids are only a fallback. Nothing is shown unless ESPN returns it. */
+  const ESPN_HEADER = "https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket";
+  const ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/cricket/";
+  const ESPN_KNOWN_SERIES = [
+    [/big bash/i, "8044"], [/indian premier|ipl/i, "8048"],
+    [/sa20/i, "21275"], [/major league cricket|mlc/i, "21266"],
+    [/caribbean premier|cpl/i, "8623"]
+  ];
+  const normName = (v) => clean(v).toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  function teamMatch(a, b) {
+    const x = normName(a), y = normName(b);
+    if (!x || !y) return false;
+    if (x === y || x.includes(y) || y.includes(x)) return true;
+    const xt = x.split(" ").filter((t) => t.length > 2);
+    const yt = new Set(y.split(" "));
+    return xt.filter((t) => yt.has(t)).length >= Math.min(2, xt.length);
+  }
+  async function fetchJson(url) {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+    try {
+      const res = await fetch(url, { headers: { Accept: "application/json" },
+        cache: "no-store", signal: controller ? controller.signal : undefined });
+      if (!res.ok) throw new Error("http " + res.status);
+      return await res.json();
+    } finally { if (timer) clearTimeout(timer); }
+  }
+  function espnEventMatches(eventName, m) {
+    const n = normName(eventName);
+    const homeHit = normName(m.home).split(" ").filter((t) => t.length > 2 && n.includes(t)).length >= 1;
+    const awayHit = normName(m.away).split(" ").filter((t) => t.length > 2 && n.includes(t)).length >= 1;
+    return homeHit && awayHit;
+  }
+  async function espnFindEvent(m) {
+    // 1) Discover from active-series header by team names.
+    try {
+      const header = await fetchJson(ESPN_HEADER);
+      const leagues = (((header.sports || [])[0] || {}).leagues) || [];
+      for (const lg of leagues) {
+        for (const ev of lg.events || []) {
+          if (espnEventMatches(ev.name || ev.shortName || "", m)) {
+            return { seriesId: String(lg.id), eventId: String(ev.id) };
+          }
+        }
+      }
+    } catch (_) { /* fall through to known series */ }
+    // 2) Known franchise series scoreboard, matched by competitor names.
+    const known = ESPN_KNOWN_SERIES.find(([re]) => re.test(String(m.league || "")));
+    if (!known) return null;
+    const board = await fetchJson(ESPN_BASE + known[1] + "/scoreboard");
+    for (const ev of board.events || []) {
+      const comps = (((ev.competitions || [])[0] || {}).competitors) || [];
+      const names = comps.map((c) => (c.team || {}).displayName || "");
+      if (names.some((n) => teamMatch(n, m.home)) && names.some((n) => teamMatch(n, m.away))) {
+        return { seriesId: known[1], eventId: String(ev.id) };
+      }
+    }
+    return null;
+  }
+  function parseEspnSummary(data, m) {
+    const result = { batters: [], bowler: "", bowlers: [], nextBatter: "",
+      outPlayers: [], goalScorers: [], homeXI: [], awayXI: [],
+      hasPlayerData: false, source: "ESPN" };
+    const cards = {};
+    const rosterOrder = {};
+    for (const team of data.rosters || []) {
+      const teamName = (team.team || {}).displayName || "";
+      rosterOrder[teamName] = [];
+      for (const player of team.roster || []) {
+        const athlete = player.athlete || {};
+        const who = clean(athlete.displayName);
+        if (!who) continue;
+        rosterOrder[teamName].push(who);
+        for (const ls of player.linescores || []) {
+          const period = Number(ls.period);
+          for (const sub of ls.linescores || []) {
+            const stats = {};
+            for (const cat of ((sub.statistics || {}).categories) || []) {
+              for (const s of cat.stats || []) stats[s.name] = s.displayValue;
+            }
+            const card = cards[period] || (cards[period] =
+              { innings: period, battingTeam: "", bowlingTeam: "", batting: [], bowling: [] });
+            if (String(stats.batted) === "1") {
+              card.battingTeam = teamName;
+              card.batting.push({ player: who, position: Number(stats.battingPosition) || 99,
+                runs: stats.runs, balls: stats.ballsFaced, fours: stats.fours,
+                sixes: stats.sixes, notOut: String(stats.outs) === "0",
+                dismissal: clean(stats.dismissalCard) });
+            }
+            if (String(stats.bowled) === "1") {
+              card.bowlingTeam = teamName;
+              card.bowling.push({ player: who, position: Number(stats.bowlingPosition) || 99,
+                overs: stats.overs, maidens: stats.maidens, runs: stats.conceded,
+                wickets: stats.wickets, economy: stats.economyRate });
+            }
+          }
+        }
+      }
+    }
+    const periods = Object.keys(cards).map(Number).filter((n) => !Number.isNaN(n)).sort((a, b) => a - b);
+    const latest = periods.length ? cards[periods[periods.length - 1]] : null;
+    for (const teamName of Object.keys(rosterOrder)) {
+      if (teamMatch(teamName, m.home)) result.homeXI = rosterOrder[teamName];
+      if (teamMatch(teamName, m.away)) result.awayXI = rosterOrder[teamName];
+    }
+    if (latest) {
+      latest.batting.sort((a, b) => a.position - b.position);
+      latest.bowling.sort((a, b) => a.position - b.position);
+      const atCrease = latest.batting.filter((b) => b.notOut);
+      result.batters = atCrease.slice(-2).map((b) =>
+        `${b.player} — ${b.runs ?? 0} (${b.balls ?? 0}b, ${b.fours ?? 0}×4 ${b.sixes ?? 0}×6)`);
+      result.outPlayers = latest.batting.filter((b) => !b.notOut).map((b) =>
+        `${b.player} ${b.runs ?? 0} (${b.balls ?? 0}b)${b.dismissal ? " — " + b.dismissal : ""}`);
+      result.bowlers = latest.bowling.map((b) =>
+        `${b.player} — ${b.wickets ?? 0}/${b.runs ?? 0} • ${b.overs ?? 0} overs` +
+        `${b.economy !== undefined ? " • econ " + b.economy : ""}`);
+      result.bowler = result.bowlers.length ? result.bowlers[result.bowlers.length - 1] : "";
+      const battedNames = new Set(latest.batting.map((b) => b.player));
+      const order = rosterOrder[latest.battingTeam] || [];
+      const next = order.find((n) => !battedNames.has(n));
+      if (next && atCrease.length && latest.batting.length < 11) {
+        result.nextBatter = next + " — next in the listed XI order";
+      }
+    }
+    result.hasPlayerData = !!(result.batters.length || result.bowlers.length ||
+      result.outPlayers.length || result.homeXI.length || result.awayXI.length);
+    return result;
+  }
+  async function fetchEspnPlayers(m) {
+    if (!m || m.sport !== "cricket" || typeof fetch !== "function") return null;
+    const found = await espnFindEvent(m);
+    if (!found) return null;
+    const data = await fetchJson(ESPN_BASE + found.seriesId + "/summary?event=" + found.eventId);
+    const parsed = parseEspnSummary(data, m);
+    return parsed.hasPlayerData ? parsed : null;
+  }
+
   const detailCache = new Map(); // key -> {at, data|null, failed}
   let currentMatch = null;
 
   async function fetchDetail(m) {
+    // ESPN first for cricket: real batter/bowler names, no key.
+    try {
+      const espn = await fetchEspnPlayers(m);
+      if (espn) return espn;
+    } catch (_) { /* fall back to SportScore detail */ }
     const slug = slugFor(m);
     if (!slug || typeof fetch !== "function") return null;
     const url = `${DETAIL_BASE}?sport=${encodeURIComponent(m.sport)}` +
@@ -277,7 +428,8 @@
       note = "Scorers and lineups appear automatically only when the free SportScore match feed provides them — nothing is invented.";
     } else {
       const batters = detail ? detail.batters : [];
-      const bowler = detail && detail.bowler ? [detail.bowler] : [];
+      const bowler = detail && detail.bowlers && detail.bowlers.length
+        ? detail.bowlers : (detail && detail.bowler ? [detail.bowler] : []);
       const out = detail ? detail.outPlayers : [];
       let next = detail && detail.nextBatter ? [detail.nextBatter] : [];
       if (!next.length && xi && battingSide && battingScore &&
@@ -291,9 +443,9 @@
         card(`🏏 Batting now${battingName ? " — " + battingName : ""}`, batters,
           checking ? "Checking the free feed for the batters at the crease…" :
           "Current batters are not provided by the free feed for this match.") +
-        card("🎯 Bowler", bowler,
-          checking ? "Checking the free feed for the bowler…" :
-          "Current bowler is not provided by the free feed for this match.") +
+        card("🎯 Bowlers — figures", bowler,
+          checking ? "Checking the free feed for the bowlers…" :
+          "Bowler figures are not provided by the free feed for this match.") +
         card("⏭️ Next batter", next,
           "Next batter will show when the feed or a verified XI order provides it.") +
         card(`❌ Out${battingScore ? ` — ${battingScore.wickets} wicket${battingScore.wickets === 1 ? "" : "s"} down` : ""}`,
@@ -311,8 +463,8 @@
         cards += card("👥 Playing XIs (listed order)", xiLines, "");
       }
       note = (detail && detail.hasPlayerData)
-        ? "Player details update automatically from the free SportScore match feed (checked every minute). “Next in listed order” can change — batting order is the captain's call."
-        : "Live player-by-player data (who is batting/bowling) is not in the free SportScore feed for this match, so no names are guessed. Captains, wickets and any verified XI above are checked facts; the full scorecard opens from the match link below.";
+        ? `Player details update automatically from the free ${detail.source || "SportScore"} match feed (checked every minute). “Next in listed order” can change — batting order is the captain's call.`
+        : "Live player-by-player data (who is batting/bowling) is not in the free feeds for this match yet, so no names are guessed. Captains, wickets and any verified XI above are checked facts; the full scorecard opens from the match link below.";
     }
 
     const situation = m.sport === "football"
@@ -355,7 +507,7 @@
     });
   }
 
-  const api = { update, parseDetail, checkedXIFor, slugFor, render };
+  const api = { update, parseDetail, parseEspnSummary, checkedXIFor, slugFor, render };
   if (typeof window !== "undefined") {
     window.GoalPulsePlayers = api;
     const start = () => {
