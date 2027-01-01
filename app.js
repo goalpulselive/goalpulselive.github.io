@@ -29,9 +29,61 @@ function heroMatches(){
    the exact top live match (teams, league, score, overs/minute) and updates
    with every score refresh, without resetting the slide. The background
    photos are real sport/team photos, not photos of the exact live match. */
+/* Known team colours for the match poster (original design, no logos).
+   Unknown teams keep the feed colour; posterColors() guarantees the two
+   sides never share the same colour. */
+const KNOWN_TEAM_COLORS=[
+ ["sydney sixers","#e6007e"],["melbourne renegades","#d71920"],
+ ["sydney thunder","#6db33f"],["melbourne stars","#009444"],
+ ["perth scorchers","#f26522"],["brisbane heat","#00a9a5"],
+ ["hobart hurricanes","#5e2d91"],["adelaide strikers","#0099d8"],
+ ["pakistan","#046a38"],["india","#1c4ed8"],["australia","#00843d"],
+ ["england","#1b2a6b"],["new zealand","#111827"],["south africa","#007749"],
+ ["sri lanka","#1e3a8a"],["bangladesh","#006a4e"],["west indies","#7b1e3b"],
+ ["afghanistan","#2563eb"],["zimbabwe","#c8102e"],["ireland","#169b62"],
+ ["arsenal","#c8102e"],["chelsea","#034694"],["liverpool","#c8102e"],
+ ["manchester city","#2f7fc4"],["manchester united","#c8102e"],
+ ["tottenham","#132257"],["newcastle","#111827"],["everton","#003399"],
+ ["leeds","#b45309"],["brighton","#0057b8"],["aston villa","#670e36"],
+ ["west ham","#7c2d3e"],["real madrid","#8a6d1d"],["barcelona","#a50044"],
+ ["bayern","#c8102e"],["paris saint","#004170"],["inter","#0068a8"],
+ ["milan","#c8102e"],["juventus","#111827"]
+];
 function teamColor(name,fallback,leagueIsPsl){
+  const n=String(name||"").toLowerCase();
+  const known=KNOWN_TEAM_COLORS.find(([tok])=>n.includes(tok));
+  if(known) return known[1];
   const t=typeof pslTeamFor==="function"?pslTeamFor(name,leagueIsPsl):null;
   return (t&&t.color)||fallback||"#334155";
+}
+function posterColors(m){
+  const leagueIsPsl=/\bpsl\b|pakistan super league/i.test(String(m.league||""));
+  let c1=teamColor(m.home,m.color1,leagueIsPsl);
+  let c2=teamColor(m.away,m.color2,leagueIsPsl);
+  if(c1.toLowerCase()===c2.toLowerCase()){
+    const alt=["#0a2a5e","#f26d00","#12805c","#7c3aed","#0277bd","#b45309"];
+    c2=alt.find(c=>c.toLowerCase()!==c1.toLowerCase())||"#0a2a5e";
+  }
+  return [c1,c2];
+}
+/* Dark text on light team colours, white text on dark ones. */
+function onColor(hex){
+  const h=String(hex||"").replace("#","");
+  if(h.length<6) return "#fff";
+  const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
+  return (0.299*r+0.587*g+0.114*b)>165?"#0b1220":"#fff";
+}
+/* Poster side photo: the team's own licensed player photo where we have
+   one (PSL), otherwise a real action photo of the same sport. A generic
+   action photo is never presented as that team's player. */
+function posterSidePhoto(m,name,side){
+  const leagueIsPsl=/\bpsl\b|pakistan super league/i.test(String(m.league||""));
+  const bbl=typeof bblTeamFor==="function"?bblTeamFor(name):null;
+  if(bbl&&bbl.photos&&bbl.photos.length) return bbl.photos[0];
+  const t=typeof pslTeamFor==="function"?pslTeamFor(name,leagueIsPsl):null;
+  if(t&&t.photos&&t.photos.length) return t.photos[0];
+  const photos=m.sport==="football"?HERO_PHOTOS.football:HERO_PHOTOS.cricket;
+  return photos[side==="home"?0:1]||photos[0];
 }
 function renderMatchBanner(m){
   const banner=$("#hlnMatchBanner"); if(!banner||!m) return;
@@ -54,13 +106,45 @@ function renderHeroLiveNow(){
   const isLive=m.status==="live";
   const others=live.slice(1,4);
   syncScoreSlides(m);
-  renderMatchBanner(m);
+  /* Match poster (original layout in the feel of a broadcast match
+     poster): left team side, right team side, LIVE in the middle,
+     score bar below. Rebuilt on every score refresh, so the poster
+     always shows the top live match; the slide behind it keeps its
+     own rotation and is not reset. */
+  const [c1,c2]=posterColors(m);
+  const homePhoto=posterSidePhoto(m,m.home,"home");
+  const awayPhoto=posterSidePhoto(m,m.away,"away");
+  const side=(name,photo,color,cls)=>`<div class="poster-side ${cls}" style="--team:${esc(color)}">
+      <img src="${esc(photo.src)}" alt="" loading="lazy" decoding="async">
+      <span class="poster-badge" style="background:${esc(color)};color:${onColor(color)}">${esc(initials(name))}</span>
+      <strong class="poster-team-name">${esc(name)}</strong>
+      ${photo.captain?`<span class="poster-captain">★ Captain · ${esc(photo.captain)}</span>`:""}
+    </div>`;
   box.innerHTML=`<div class="hln-head"><span class="hln-live ${isLive?"":"next"}">${isLive?"● LIVE NOW":"NEXT MATCH"}</span><span class="hln-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</span><span class="hln-updated" id="heroLiveUpdated">${isLive?"Auto updates every 10 seconds":"Live score will appear here automatically"}</span></div>
-  <div class="hln-body">
-    <div class="hln-team"><span class="badge hln-badge" style="background:${esc(teamColor(m.home,m.color1,/\bpsl\b|pakistan super league/i.test(String(m.league||""))))}">${esc(initials(m.home))}</span><strong>${esc(m.home)}</strong></div>
-    <div class="hln-score"><b>${esc(m.hs)}</b><span>—</span><b>${esc(m.as)}</b><small>● ${esc(m.minute)}</small></div>
-    <div class="hln-team away"><strong>${esc(m.away)}</strong><span class="badge hln-badge" style="background:${esc(teamColor(m.away,m.color2,/\bpsl\b|pakistan super league/i.test(String(m.league||""))))}">${esc(initials(m.away))}</span></div>
+  <div class="match-poster" style="--c1:${esc(c1)};--c2:${esc(c2)}">
+    <div class="poster-main">
+      ${side(m.home,homePhoto,c1,"home")}
+      <div class="poster-centre">
+        <span class="poster-live ${isLive?"":"next"}">${isLive?"● LIVE":"NEXT"}</span>
+        <span class="poster-today">${isLive?"Today's Match":"Coming Up"}</span>
+        <span class="poster-vs">VS</span>
+      </div>
+      ${side(m.away,awayPhoto,c2,"away")}
+    </div>
+    <div class="poster-names">
+      <span style="background:${esc(c1)};color:${onColor(c1)}">${esc(m.home)}</span>
+      <span style="background:${esc(c2)};color:${onColor(c2)}">${esc(m.away)}</span>
+    </div>
+    <div class="poster-scorebar">
+      <span class="poster-badge small" style="background:${esc(c1)};color:${onColor(c1)}">${esc(initials(m.home))}</span>
+      <b class="poster-score">${esc(m.hs)}</b>
+      <span class="poster-clock"><b>${esc(m.minute)}</b><small>${m.sport==="football"?"MATCH CLOCK":"OVERS / STATUS"}</small></span>
+      <b class="poster-score">${esc(m.as)}</b>
+      <span class="poster-badge small" style="background:${esc(c2)};color:${onColor(c2)}">${esc(initials(m.away))}</span>
+    </div>
+    <div class="poster-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</div>
   </div>
+  <p class="poster-credit">Side photos: ${esc(homePhoto.credit)} · ${esc(awayPhoto.credit)}</p>
   <div class="hln-foot"><span>${esc(m.info)} · 📍 ${esc(m.venue)}</span><a href="#match-centre">Open Match Centre →</a></div>
   ${others.length?`<div class="hln-others">${others.map(o=>`<a class="hln-mini-card" href="#live"><span class="hln-mini-head"><b>● LIVE</b><small>${o.sport==="football"?"⚽":"🏏"} ${esc(o.league)}</small></span><span class="hln-mini-row"><span>${esc(o.home)}</span><strong>${esc(o.hs)}</strong></span><span class="hln-mini-row"><span>${esc(o.away)}</span><strong>${esc(o.as)}</strong></span><span class="hln-mini-foot">${esc(o.minute)}</span></a>`).join("")}</div>`:""}`;
 }
@@ -76,17 +160,35 @@ function renderCats(){const cats=[["⚽","Football","football"],["🏏","Cricket
 const PSL_TEAM_PHOTOS=[
  {tokens:["kingsmen"],color:"#334155",city:"hyderabad",photos:[{src:"images/psl-teams/hyderabad-mitchell-marsh.jpg",alt:"Mitchell Marsh, Hyderabad Kingsmen",credit:"Prime Video AU & NZ, CC BY 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Mitchell_Marsh_The_Test_clip.png"}]},
  {tokens:["islamabad united"],color:"#d71920",city:"islamabad",photos:[
-   {src:"images/psl-teams/islamabad-jonny-bairstow.jpg",alt:"Jonny Bairstow, Islamabad United",credit:"Dave Morton, Public domain / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Revis_and_Bairstow.jpg"},
-   {src:"images/psl-teams/islamabad-shadab-khan.png",alt:"Shadab Khan, Islamabad United captain",credit:"Pakistan Cricket, CC BY 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Shadab_Khan.png"}]},
+   {src:"images/psl-teams/islamabad-shadab-khan.png",alt:"Shadab Khan, Islamabad United captain",captain:"Shadab Khan",credit:"Pakistan Cricket, CC BY 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Shadab_Khan.png"},
+   {src:"images/psl-teams/islamabad-jonny-bairstow.jpg",alt:"Jonny Bairstow, Islamabad United",credit:"Dave Morton, Public domain / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Revis_and_Bairstow.jpg"}]},
  {tokens:["karachi kings"],color:"#1d4ed8",city:"karachi",photos:[
    {src:"images/psl-teams/karachi-adil-rashid.jpg",alt:"Adil Rashid, Karachi Kings",credit:"Dave Morton, Public domain / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:1_13_Adil_Rashid.jpg"},
    {src:"images/psl-teams/karachi-hasan-ali.jpg",alt:"Hasan Ali, Karachi Kings",credit:"A I MD hasan, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Hasan_ali_(cropped).jpg"}]},
  {tokens:["qalandars"],color:"#12805c",city:"lahore",photos:[{src:"images/psl-teams/lahore-sikandar-raza.jpg",alt:"Sikandar Raza, Lahore Qalandars",credit:"Storm machine, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Sikandar_Raza_2022.jpg"}]},
- {tokens:["multan sultans"],color:"#0e7490",city:"multan",photos:[{src:"images/psl-teams/multan-steve-smith.jpg",alt:"Steve Smith, Multan Sultans",credit:"DustyNail, CC0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20251224_Steve_Smith_02.jpg"}]},
+ {tokens:["multan sultans"],color:"#0e7490",city:"multan",photos:[{src:"images/bbl-teams/perth-scorchers-ashton-turner.jpg",alt:"Ashton Turner, Multan Sultans captain",captain:"Ashton Turner",credit:"NAPARAZZI, CC BY-SA 2.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:ASHTON_TURNER_(15520068750).jpg"},{src:"images/psl-teams/multan-steve-smith.jpg",alt:"Steve Smith, Multan Sultans",credit:"DustyNail, CC0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20251224_Steve_Smith_02.jpg"}]},
  {tokens:["zalmi"],color:"#eab308",city:"peshawar",photos:[{src:"images/psl-teams/peshawar-aaron-hardie.jpg",alt:"Aaron Hardie, Peshawar Zalmi",credit:"Servite et contribuere, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Aaron_Hardie_Bowling_5_December,_2026.jpg"}]},
  {tokens:["gladiators"],color:"#7c3aed",city:"quetta",photos:[{src:"images/psl-teams/quetta-wanindu-hasaranga.jpg",alt:"Wanindu Hasaranga, Quetta Gladiators",credit:"04 ATM 04, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Waniya.jpg"}]},
  {tokens:["rawalpindiz"],color:"#475569",city:"rawalpindi",photos:[{src:"images/psl-teams/rawalpindiz-david-warner.jpg",alt:"David Warner, Rawalpindiz",credit:"Neb, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:David_Warner_200_vs_South_Africa_2.jpg"}]}
 ];
+/* Big Bash League team player photos — free-license only (Wikimedia
+   Commons CC / public domain), credit shown on the poster. No team
+   logos: usage rights for logos are not available. Players are in
+   each club's 2026-27 squad; an older photo may show a previous kit. */
+const BBL_TEAM_PHOTOS=[
+ {tokens:["sydney sixers"],photos:[{src:"images/bbl-teams/sydney-sixers-jack-edwards.jpg",alt:"Jack Edwards, Sydney Sixers captain in pink kit",captain:"Jack Edwards",credit:"QWisps, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20261222_Edwards.jpg"}]},
+ {tokens:["melbourne renegades"],photos:[{src:"images/bbl-teams/melbourne-renegades-will-sutherland.jpg",alt:"Will Sutherland, Melbourne Renegades captain in red kit",captain:"Will Sutherland",credit:"@evermorestation, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Will_Sutherland_2023_BBL_(cropped).png"}]},
+ {tokens:["melbourne stars"],photos:[{src:"images/bbl-teams/melbourne-stars-peter-siddle.jpg",alt:"Peter Siddle, Melbourne Stars captain",captain:"Peter Siddle",credit:"Kroome111, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Peter_Siddle_2019.jpg"}]},
+ {tokens:["sydney thunder"],photos:[{src:"images/psl-teams/rawalpindiz-david-warner.jpg",alt:"David Warner, Sydney Thunder captain",captain:"David Warner",credit:"Neb, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:David_Warner_200_vs_South_Africa_2.jpg"}]},
+ {tokens:["perth scorchers"],photos:[{src:"images/bbl-teams/perth-scorchers-ashton-turner.jpg",alt:"Ashton Turner, Perth Scorchers captain",captain:"Ashton Turner",credit:"NAPARAZZI, CC BY-SA 2.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:ASHTON_TURNER_(15520068750).jpg"}]},
+ {tokens:["brisbane heat"],photos:[{src:"images/bbl-teams/brisbane-heat-nathan-mcsweeney.jpg",alt:"Nathan McSweeney, Brisbane Heat captain in team kit",captain:"Nathan McSweeney",credit:"QWisps, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20261226_McSweeney_-_01.jpg"}]},
+ {tokens:["hobart hurricanes"],photos:[{src:"images/bbl-teams/hobart-hurricanes-adam-zampa.jpg",alt:"Adam Zampa, Hobart Hurricanes",credit:"Storm machine, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Adam_Zampa_2023.jpg"}]},
+ {tokens:["adelaide strikers"],photos:[{src:"images/psl-teams/karachi-hasan-ali.jpg",alt:"Hasan Ali, Adelaide Strikers",credit:"A I MD hasan, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Hasan_ali_(cropped).jpg"}]}
+];
+function bblTeamFor(name){
+  const n=String(name||"").toLowerCase();
+  return BBL_TEAM_PHOTOS.find(t=>t.tokens.some(tok=>n.includes(tok)))||null;
+}
 const GADDAFI_SLIDE={src:"images/gaddafi-psl.jpg",alt:"Gaddafi Stadium Lahore during PSL",credit:"PCB via Wikimedia Commons, CC0"};
 const CRICKET_SLIDES=[HERO_PHOTOS.cricket[0],HERO_PHOTOS.cricket[1],
  {src:"images/cricket-action.jpg",alt:"Cricket match action",credit:"Suzy Hazelwood / Pexels"}];
@@ -108,6 +210,13 @@ function slideSetForMatch(m){
     return {key:"psl:"+(home?home.city:"-")+":"+(away?away.city:"-"),slides};
   }
   if(m.sport==="football") return {key:"football",slides:FOOTBALL_SLIDES};
+  const bblHome=bblTeamFor(m.home),bblAway=bblTeamFor(m.away);
+  if(bblHome||bblAway){
+    const seen=new Set(),slides=[];
+    [...(bblHome?bblHome.photos:[]),...(bblAway?bblAway.photos:[]),HERO_PHOTOS.cricket[0],HERO_PHOTOS.cricket[1]]
+      .forEach(sl=>{if(!seen.has(sl.src)){seen.add(sl.src);slides.push(sl);}});
+    return {key:"bbl:"+String(m.home).toLowerCase()+":"+String(m.away).toLowerCase(),slides};
+  }
   return {key:"cricket",slides:CRICKET_SLIDES};
 }
 let currentSlides=[],currentSlideKey="",pendingSlideKey="",scoreSlideIdx=0,scoreSlideTimer=null;
@@ -154,7 +263,7 @@ function startScoreSlides(){
   if(reduced||scoreSlideTimer) return;
   scoreSlideTimer=setInterval(()=>{if(!document.hidden&&currentSlides.length>1)showScoreSlide(scoreSlideIdx+1);},6000);
 }
-if(typeof window!=="undefined") window.GoalPulseSlides={slideSetForMatch,syncScoreSlides,showScoreSlide,renderMatchBanner,teamColor,
+if(typeof window!=="undefined") window.GoalPulseSlides={slideSetForMatch,syncScoreSlides,showScoreSlide,renderMatchBanner,teamColor,posterColors,posterSidePhoto,renderHeroLiveNow,
   getState:()=>({key:currentSlideKey,idx:scoreSlideIdx,srcs:currentSlides.map(s=>s.src)})};
 
 function renderRows(el,rows,score){

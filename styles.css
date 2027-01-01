@@ -479,3 +479,72 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
  .hero .hln-team strong{font-size:20px}
  .hero .hero-score-stage .hero-live-now{padding-top:182px}
 }
+
+/* ===== Match poster LIVE score card (1 Jan 2027) =====
+   Original broadcast-poster layout: left team side, right team side,
+   LIVE in the middle, score bar + league strip below. No copied
+   logos/artwork. The sport-matched slide keeps rotating behind it.
+   Team names and score sit in separate rows: overlap impossible. */
+.hln-match-banner{display:none}
+.hero .hero-score-stage .hero-live-now{padding-top:28px;background:linear-gradient(120deg,rgba(5,14,32,.78),rgba(10,28,61,.66) 60%,rgba(46,8,18,.74))}
+.match-poster{margin-top:16px;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,.35);box-shadow:0 24px 54px rgba(0,0,0,.55);background:#050d1f}
+.poster-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,auto) minmax(0,1fr);align-items:stretch}
+.poster-side{position:relative;min-height:228px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;padding:18px 14px 16px;text-align:center;overflow:hidden}
+.poster-side img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}
+.poster-side:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(3,10,24,.18) 0%,rgba(3,10,24,.08) 42%,rgba(3,10,24,.88) 100%);background:linear-gradient(180deg,color-mix(in srgb,var(--team) 34%,transparent) 0%,rgba(3,10,24,.08) 42%,color-mix(in srgb,var(--team) 82%,#020617) 100%)}
+.poster-side.home:after{background:linear-gradient(200deg,color-mix(in srgb,var(--team) 42%,transparent) 0%,rgba(3,10,24,.08) 42%,color-mix(in srgb,var(--team) 85%,#020617) 100%)}
+.poster-side.away:after{background:linear-gradient(160deg,color-mix(in srgb,var(--team) 42%,transparent) 0%,rgba(3,10,24,.08) 42%,color-mix(in srgb,var(--team) 85%,#020617) 100%)}
+.poster-badge{position:relative;z-index:1;width:76px;height:76px;flex:0 0 76px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:25px;letter-spacing:.5px;border:3px solid rgba(255,255,255,.9);box-shadow:0 10px 26px rgba(0,0,0,.55)}
+.poster-badge.small{width:52px;height:52px;flex-basis:52px;font-size:17px;border-width:2px}
+.poster-team-name{position:relative;z-index:1;color:#fff;font-size:clamp(17px,2vw,25px);line-height:1.15;letter-spacing:.2px;text-transform:uppercase;overflow-wrap:break-word;max-width:100%;text-shadow:0 2px 12px rgba(0,0,0,.7)}
+.poster-centre{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px 8px;background:linear-gradient(180deg,#0a1c3f,#050d1f 70%);text-align:center;z-index:1}
+.poster-live{background:#e51d2e;color:#fff;font-weight:900;letter-spacing:1px;font-size:clamp(19px,2.4vw,30px);line-height:1;padding:12px 20px;border-radius:14px;box-shadow:0 12px 30px rgba(229,29,46,.45);animation:livePulse 1.8s ease-in-out infinite;white-space:nowrap}
+.poster-live.next{background:#f26d00;animation:none}
+.poster-today{background:#ffd21f;color:#0b1220;font-weight:900;font-size:14px;padding:6px 14px;border-radius:8px;white-space:nowrap}
+.poster-vs{color:#ffb26b;font-weight:900;font-size:20px;letter-spacing:2px}
+.poster-names{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.poster-names span{padding:10px 16px;font-weight:900;text-transform:uppercase;letter-spacing:.4px;font-size:clamp(14px,1.7vw,20px);line-height:1.2;overflow-wrap:break-word}
+.poster-names span:last-child{text-align:right}
+.poster-scorebar{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 18px;background:linear-gradient(90deg,#0a1430,#050d1f 50%,#0a1430)}
+.poster-score{color:#fff;font-size:clamp(32px,4.2vw,54px);line-height:1;letter-spacing:-1.5px;text-align:center;white-space:nowrap;min-width:0}
+.poster-clock{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 14px;border-left:2px solid rgba(255,255,255,.35);border-right:2px solid rgba(255,255,255,.35);text-align:center}
+.poster-clock b{color:#fff;font-size:clamp(16px,2vw,24px);line-height:1.1;white-space:normal;overflow-wrap:break-word}
+.poster-clock small{color:#ffb26b;font-weight:900;font-size:10.5px;letter-spacing:1.2px}
+.poster-league{background:linear-gradient(90deg,#ffd21f,#ffb26b);color:#0b1220;font-weight:900;font-style:italic;text-align:center;font-size:clamp(15px,1.9vw,21px);padding:10px 16px;overflow-wrap:break-word}
+.poster-credit{margin:8px 2px 0;color:#c9d8f2;font-size:11px;font-weight:600}
+@media(max-width:640px){
+ .hero .hero-score-stage .hero-live-now{padding-top:20px}
+ .poster-main{grid-template-columns:minmax(0,1fr) minmax(88px,auto) minmax(0,1fr)}
+ .poster-side{min-height:172px;padding:14px 8px 12px;gap:8px}
+ .poster-badge{width:56px;height:56px;flex-basis:56px;font-size:19px}
+ .poster-badge.small{width:32px;height:32px;flex-basis:32px;font-size:11.5px}
+ .poster-team-name{font-size:15px}
+ .poster-centre{padding:14px 4px;gap:8px}
+ .poster-live{font-size:16px;padding:9px 10px}
+ .poster-today{font-size:10.5px;padding:5px 7px}
+ .poster-vs{font-size:16px}
+ .poster-names span{padding:8px 10px;font-size:13px}
+ .poster-scorebar{gap:6px;padding:12px 8px}
+ .poster-score{font-size:clamp(21px,7vw,27px);letter-spacing:-1px}
+ .poster-clock{padding:0 6px}
+ .poster-clock b{font-size:12.5px}
+ .poster-clock small{font-size:9px}
+ .poster-league{font-size:14.5px;padding:9px 10px}
+}
+@media(prefers-reduced-motion:reduce){.poster-live{animation:none}}
+
+/* ===== Professional match poster polish + captain strip + LIVE blink (1 Jan 2027) ===== */
+.poster-side{min-height:300px;padding:22px 18px 20px;gap:9px}
+.poster-side img{object-position:center 18%}
+.poster-badge{width:64px;height:64px;flex-basis:64px;font-size:21px}
+.poster-team-name{font-size:clamp(18px,2.1vw,27px);font-weight:900;letter-spacing:.6px}
+.poster-captain{position:relative;z-index:1;background:rgba(3,10,24,.82);color:#ffd21f;border:1px solid rgba(255,210,31,.65);font-weight:800;font-size:13px;letter-spacing:.4px;padding:6px 12px;border-radius:999px;max-width:100%;overflow-wrap:break-word;text-shadow:none}
+.poster-live,.hln-live{animation:liveBlink 1.4s ease-in-out infinite}
+@keyframes liveBlink{0%,100%{opacity:1;transform:scale(1);box-shadow:0 0 0 0 rgba(229,29,46,.55)}50%{opacity:.72;transform:scale(.97);box-shadow:0 0 0 10px rgba(229,29,46,0)}}
+@media(max-width:640px){
+ .poster-side{min-height:210px;padding:16px 8px 14px}
+ .poster-badge{width:48px;height:48px;flex-basis:48px;font-size:16px}
+ .poster-team-name{font-size:15px;letter-spacing:.3px}
+ .poster-captain{font-size:10.5px;padding:4px 8px}
+}
+@media(prefers-reduced-motion:reduce){.poster-live,.hln-live{animation:none}}
