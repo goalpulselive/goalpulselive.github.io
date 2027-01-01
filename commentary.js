@@ -415,6 +415,128 @@
     voice.fillerTimer = null;
   }
 
+
+  /* ===== Crowd ambience (generated with WebAudio) =====
+     No broadcast recording is copied: the crowd is synthesized in
+     the browser from filtered noise — a low stadium murmur in the
+     background and a loud cheer swell on FOUR / SIX / WICKET /
+     GOAL / RESULT. Default OFF; starts only from a button tap
+     (browser autoplay rule). Voice On also starts the crowd and
+     Voice Off stops it; the Crowd button toggles it on its own.
+     Ambience volume stays low so commentary stays clear. */
+  const CHEER_TAGS = /^(FOUR|SIX|WICKET|GOAL|RESULT|\d+ WICKETS!)$/;
+  const crowd = { on: false, ctx: null, master: null, nodes: [], cheers: 0, engine: null };
+
+  function noiseBuffer(ctx, seconds) {
+    const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * seconds)), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      /* Slightly brown noise: softer, more like a distant crowd
+         than harsh white hiss. */
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = last * 3.2;
+    }
+    return buffer;
+  }
+  function browserCrowdEngine() {
+    const AC = global.AudioContext || global.webkitAudioContext;
+    if (!AC) return null;
+    return {
+      start() {
+        if (!crowd.ctx) {
+          crowd.ctx = new AC();
+          crowd.master = crowd.ctx.createGain();
+          crowd.master.gain.value = 0.9;
+          crowd.master.connect(crowd.ctx.destination);
+        }
+        const ctx = crowd.ctx;
+        if (ctx.state === "suspended") ctx.resume();
+        this.stopAmbience();
+        const buffer = noiseBuffer(ctx, 3);
+        /* Layer 1: low stadium rumble/murmur. */
+        const src1 = ctx.createBufferSource(); src1.buffer = buffer; src1.loop = true;
+        const low = ctx.createBiquadFilter(); low.type = "lowpass"; low.frequency.value = 520;
+        const g1 = ctx.createGain(); g1.gain.value = 0.055;
+        src1.connect(low); low.connect(g1); g1.connect(crowd.master); src1.start();
+        /* Layer 2: mid crowd voices band, slowly swelling. */
+        const src2 = ctx.createBufferSource(); src2.buffer = buffer; src2.loop = true;
+        src2.playbackRate.value = 0.83;
+        const band = ctx.createBiquadFilter(); band.type = "bandpass";
+        band.frequency.value = 1150; band.Q.value = 0.45;
+        const g2 = ctx.createGain(); g2.gain.value = 0.028;
+        const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
+        const lfoGain = ctx.createGain(); lfoGain.gain.value = 0.013;
+        lfo.connect(lfoGain); lfoGain.connect(g2.gain); lfo.start();
+        src2.connect(band); band.connect(g2); g2.connect(crowd.master); src2.start();
+        crowd.nodes = [src1, src2, lfo];
+      },
+      stopAmbience() {
+        for (const n of crowd.nodes) { try { n.stop(); } catch (_) {} try { n.disconnect(); } catch (_) {} }
+        crowd.nodes = [];
+      },
+      stop() { this.stopAmbience(); },
+      cheer(big) {
+        if (!crowd.ctx) this.start();
+        const ctx = crowd.ctx;
+        if (ctx.state === "suspended") ctx.resume();
+        const now = ctx.currentTime;
+        const dur = big ? 3.4 : 2.4;
+        const src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx, dur + 0.5);
+        const band = ctx.createBiquadFilter(); band.type = "bandpass"; band.Q.value = 0.6;
+        band.frequency.setValueAtTime(750, now);
+        band.frequency.exponentialRampToValueAtTime(1750, now + 0.35);
+        band.frequency.exponentialRampToValueAtTime(950, now + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(big ? 0.34 : 0.24, now + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        src.connect(band); band.connect(g); g.connect(crowd.master);
+        src.start(now); src.stop(now + dur + 0.1);
+        /* Applause: short clap bursts scattered over the cheer. */
+        const claps = big ? 26 : 16;
+        for (let i = 0; i < claps; i++) {
+          const t = now + 0.05 + Math.random() * (dur - 0.4);
+          const c = ctx.createBufferSource(); c.buffer = noiseBuffer(ctx, 0.08);
+          const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1600;
+          const cg = ctx.createGain();
+          cg.gain.setValueAtTime(0.10 + Math.random() * 0.08, t);
+          cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+          c.connect(hp); hp.connect(cg); cg.connect(crowd.master);
+          c.start(t); c.stop(t + 0.1);
+        }
+      }
+    };
+  }
+  function crowdEngine() {
+    if (!crowd.engine) crowd.engine = browserCrowdEngine();
+    return crowd.engine;
+  }
+  function crowdSupported() { return !!crowdEngine(); }
+  function setCrowd(on) {
+    if (on && !crowdSupported()) { crowd.on = false; return false; }
+    crowd.on = !!on;
+    const engine = crowdEngine();
+    if (engine) { if (crowd.on) engine.start(); else engine.stop(); }
+    if (state) state.renderedSig = "";
+    render(state ? state.lastMatch : null);
+    return crowd.on;
+  }
+  /* Cheer for the big moments in a batch of fresh entries. Runs
+     whether or not voice is on, as long as crowd itself is on. */
+  function crowdReact(entries) {
+    if (!crowd.on || !entries || !entries.length) return 0;
+    const hits = entries.filter((e) => CHEER_TAGS.test(e.tag || ""));
+    if (!hits.length) return 0;
+    const engine = crowdEngine();
+    if (!engine) return 0;
+    const big = hits.some((e) => /^(SIX|WICKET|GOAL|RESULT|\d+ WICKETS!)$/.test(e.tag || ""));
+    crowd.cheers += 1;
+    engine.cheer(big);
+    return 1;
+  }
+
   function setVoice(on) {
     if (on && !voiceSupported()) { voice.on = false; return false; }
     voice.on = !!on;
@@ -427,8 +549,10 @@
       voice.lastActivityAt = Date.now();
       enqueueVoice([{ tag: "VOICE", text: "Voice on. Continuous live commentary is on — every update, and the match situation, will be spoken as this game unfolds." }]);
       startFillerTimer();
+      setCrowd(true); /* crowd ambience joins the commentary */
     } else {
       stopFillerTimer();
+      setCrowd(false); /* voice off = crowd off too */
       voice.queue = [];
       voice.speaking = false;
       const engine = voiceEngine();
@@ -450,9 +574,11 @@
     if (voice.bound || !box || typeof box.addEventListener !== "function") return;
     voice.bound = true;
     box.addEventListener("click", (ev) => {
-      const btn = ev.target && ev.target.closest ? ev.target.closest("#lcVoiceBtn") : null;
-      if (!btn || btn.disabled) return;
-      setVoice(!voice.on);
+      if (!ev.target || !ev.target.closest) return;
+      const voiceBtn = ev.target.closest("#lcVoiceBtn");
+      if (voiceBtn && !voiceBtn.disabled) { setVoice(!voice.on); return; }
+      const crowdBtn = ev.target.closest("#lcCrowdBtn");
+      if (crowdBtn && !crowdBtn.disabled) setCrowd(!crowd.on);
     });
   }
 
@@ -708,6 +834,7 @@
     if (!state || state.key !== snap.key) {
       state = { key: snap.key, prev: snap, entries: baselineEntry(m, snap, now), renderedSig: "", lastMatch: m };
       enqueueVoice(state.entries);
+      crowdReact(state.entries);
       return state.entries;
     }
     state.lastMatch = m;
@@ -751,6 +878,7 @@
     if (fresh.length) {
       state.entries = state.entries.concat(fresh).slice(-MAX_ENTRIES);
       enqueueVoice(fresh);
+      crowdReact(fresh);
     }
     state.prev = snap;
     return state.entries;
@@ -765,7 +893,8 @@
     const entries = state ? state.entries : [];
     const sig = (state ? state.key : "") + "|" + entries.length + "|" +
       (entries.length ? entries[entries.length - 1].text : "") +
-      "|voice:" + (voiceSupported() ? (voice.on ? "on" : "off") : "unsupported");
+      "|voice:" + (voiceSupported() ? (voice.on ? "on" : "off") : "unsupported") +
+      "|crowd:" + (crowdSupported() ? (crowd.on ? "on" : "off") : "unsupported");
     if (state && state.renderedSig === sig) return;
     if (state) state.renderedSig = sig;
     const isLive = m && m.status === "live";
@@ -784,11 +913,18 @@
           (voice.on ? "🔊 Voice On — tap to stop" : "🔇 Voice Off — tap to listen") + "</button>"
         : '<button type="button" id="lcVoiceBtn" class="lc-voice-btn" disabled ' +
           'title="Voice is not supported in this browser">🔇 Voice not supported in this browser</button>') +
+      (crowdSupported()
+        ? '<button type="button" id="lcCrowdBtn" class="lc-crowd-btn' + (crowd.on ? " on" : "") +
+          '" aria-pressed="' + (crowd.on ? "true" : "false") + '">' +
+          (crowd.on ? "📣 Crowd On — tap to stop" : "📣 Crowd Off — tap for stadium noise") + "</button>"
+        : '<button type="button" id="lcCrowdBtn" class="lc-crowd-btn" disabled ' +
+          'title="Crowd sound is not supported in this browser">📣 Crowd not supported</button>') +
       (m ? "<small>" + esc(m.home) + " vs " + esc(m.away) + " • " + esc(m.league) + "</small>" : "") +
       "</div>" +
       '<p class="lc-note">Generated automatically from live score updates checked every 10 seconds — ' +
       "not official ball-by-ball commentary, so an update can appear a little after the moment. " +
-      "With voice on, situation updates keep the commentary flowing between score changes.</p>" +
+      "With voice on, situation updates keep the commentary flowing between score changes, " +
+      "and generated crowd noise cheers the big moments.</p>" +
       (items
         ? '<ol class="lc-feed">' + items + "</ol>"
         : '<p class="lc-wait">Connecting to the live score feed… updates will appear here.</p>');
@@ -808,6 +944,12 @@
     reset: () => { state = null; },
     setVoice, voiceSupported, spokenText,
     isVoiceOn: () => voice.on,
+    setCrowd, crowdSupported, crowdReact,
+    isCrowdOn: () => crowd.on,
+    crowdCheers: () => crowd.cheers,
+    _setCrowdEngineForTest: (engine) => {
+      crowd.engine = engine; crowd.on = false; crowd.cheers = 0;
+    },
     situationEntry, continuousTick, FILLER_AFTER_MS,
     fillerCount: () => voice.fillerCount,
     voiceQueueLength: () => voice.queue.length + (voice.speaking ? 1 : 0),
