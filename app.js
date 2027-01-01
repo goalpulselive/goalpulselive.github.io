@@ -20,7 +20,8 @@ function renderLive(){
 }
 let heroIdx=0,heroTimer;
 function renderHero(){
- $("#heroSlides").innerHTML=MATCHES.map((m,i)=>`<article class="hero-slide ${i===0?"active":""}"><p class="league">${m.sport==="football"?"⚽":"🏏"} FEATURED LIVE • ${m.league.toUpperCase()}</p><div class="hero-teams"><div><span class="badge" style="background:${m.color1}">${initials(m.home)}</span><h3>${m.home}</h3></div><div class="hero-score">${m.hs}<br><small>vs ${m.as}</small></div><div><span class="badge" style="background:${m.color2}">${initials(m.away)}</span><h3>${m.away}</h3></div></div><p class="hero-minute">● LIVE • ${m.minute}</p><p class="hero-meta">${m.info}<br>📍 ${m.venue}</p></article>`).join("");
+ const photoCount={football:0,cricket:0};
+ $("#heroSlides").innerHTML=MATCHES.map((m,i)=>{const photos=HERO_PHOTOS[m.sport],photo=photos[photoCount[m.sport]++%photos.length];return `<article class="hero-slide ${i===0?"active":""}"><img class="hero-photo" src="${photo.src}" alt="${photo.alt}" width="3840" height="2560" ${i===0?'fetchpriority="high"':'loading="lazy"'} decoding="async"><div class="hero-shade"></div><div class="hero-content"><p class="league">${m.sport==="football"?"⚽":"🏏"} FEATURED LIVE • ${m.league.toUpperCase()}</p><div class="hero-teams"><div><span class="badge" style="background:${m.color1}">${initials(m.home)}</span><h3>${m.home}</h3></div><div class="hero-score">${m.hs}<br><small>vs ${m.as}</small></div><div><span class="badge" style="background:${m.color2}">${initials(m.away)}</span><h3>${m.away}</h3></div></div><p class="hero-minute">● LIVE • ${m.minute}</p><p class="hero-meta">${m.info}<br>📍 ${m.venue}</p></div><a class="hero-credit" href="${photo.url}" target="_blank" rel="noopener noreferrer">Photo: ${photo.credit} (Free)</a></article>`}).join("");
  $("#heroDots").innerHTML=MATCHES.map((_,i)=>`<button class="hero-dot ${i===0?"active":""}" data-slide="${i}" aria-label="Slide ${i+1}"></button>`).join("");
  $$("[data-slide]").forEach(d=>d.onclick=()=>showHero(+d.dataset.slide));
  clearInterval(heroTimer);heroTimer=setInterval(()=>showHero(heroIdx+1),4000);
@@ -49,7 +50,7 @@ function renderNews(){
 function renderWatch(){
   $("#watchGrid").innerHTML=WATCH.map(w=>`<div class="card watch-card">
     <h3>${w.name}</h3><p>${w.desc}</p>
-    <a href="${w.url}" target="_blank" rel="noopener noreferrer">Official site kholo ↗</a>
+    <a href="${w.url}" target="_blank" rel="noopener noreferrer">Open official site ↗</a>
   </div>`).join("");
 }
 function renderTicker(){

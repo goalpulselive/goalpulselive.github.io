@@ -11,6 +11,18 @@ const MATCHES = [
  {sport:"cricket",league:"ODI Series",minute:"42.1 ov",home:"Australia",away:"England",hs:"289/7",as:"—",info:"Australia innings • Maxwell 84 (52)",venue:"Melbourne Cricket Ground",color1:"#f9c700",color2:"#00247d"},
  {sport:"cricket",league:"Test Championship",minute:"Day 3",home:"South Africa",away:"New Zealand",hs:"342 & 118/3",as:"301",info:"South Africa lead by 159 runs",venue:"Newlands, Cape Town",color1:"#007749",color2:"#111111"}
 ];
+// Real match-player hero photos. Free Pexels licence; attribution is shown on every slide.
+// These are editorial sports-action photos, not celebrity endorsements.
+const HERO_PHOTOS = {
+ football:[
+  {src:"images/hero-football-action.jpg",alt:"Football players competing for the ball during a real match",credit:"Jeffrey Paa Kwesi Opare / Pexels",url:"https://www.pexels.com/photo/intense-soccer-match-action-on-the-field-36862551/"},
+  {src:"images/hero-football-player.jpg",alt:"Football player controlling the ball during a real match",credit:"Franco Monsalvo / Pexels",url:"https://www.pexels.com/photo/football-player-on-field-during-match-32179245/"}
+ ],
+ cricket:[
+  {src:"images/hero-cricket-action.jpg",alt:"Cricket batsman playing a shot while the wicketkeeper waits during a real match",credit:"Lorien le Poer Trench / Pexels",url:"https://www.pexels.com/photo/dynamic-cricket-match-action-shot-outdoors-30387508/"},
+  {src:"images/hero-cricket-player.jpg",alt:"Cricket batsman and wicketkeeper in action during a real match",credit:"Lorien le Poer Trench / Pexels",url:"https://www.pexels.com/photo/cricketer-in-action-during-outdoor-match-30387507/"}
+ ]
+};
 const SCHEDULE = [
  {date:"Today",time:"10:00 PM",teams:"Liverpool vs Man United",league:"Premier League • Anfield"},
  {date:"Today",time:"11:30 PM",teams:"Inter vs Juventus",league:"Serie A • San Siro"},
@@ -38,17 +50,17 @@ const STANDINGS = {
   [9,"Bangladesh",10,2,8,0,"-1.04",4,"drop"],[10,"Sri Lanka",10,1,9,0,"-1.31",2,"drop"]]}
 };
 const NEWS = [
- {cat:"FOOTBALL",emoji:"⚽",bg:"linear-gradient(135deg,#0b5d34,#22e07a)",title:"Title race garam: top 3 teams mein sirf 4 points ka farq",text:"Weekend ke big matches ke baad league table aur tight ho gayi hai. Agla round decisive ho sakta hai."},
- {cat:"CRICKET",emoji:"🏏",bg:"linear-gradient(135deg,#123a8a,#2ea8ff)",title:"Pakistan ki jeet: akhri over mein match palat gaya",text:"Chase ke akhri lamhaat mein boundaries ne stadium hila diya. Series ab 1-1 barabar hai."},
- {cat:"CHAMPIONS LEAGUE",emoji:"🏆",bg:"linear-gradient(135deg,#3a1c71,#ff7a1a)",title:"Knockout draw: bare clubs aamne saamne",text:"Round of 16 mein do heavyweight ties confirm. Pehle legs February mein khele jayenge."},
- {cat:"TRANSFERS",emoji:"🔁",bg:"linear-gradient(135deg,#7a1030,#ff3b57)",title:"January window: kin players par nazar hai?",text:"Top clubs striker aur midfielder ki talash mein. Official confirmation ke baghair koi deal pakki nahi."}
+ {cat:"FOOTBALL",emoji:"⚽",bg:"linear-gradient(135deg,#0b5d34,#22e07a)",title:"Title race heats up: only four points separate the top three",text:"After a weekend of big matches, the league table has tightened further. The next round could prove decisive."},
+ {cat:"CRICKET",emoji:"🏏",bg:"linear-gradient(135deg,#123a8a,#2ea8ff)",title:"Pakistan win thriller in the final over",text:"Late boundaries turned the chase around and levelled the series at 1-1."},
+ {cat:"CHAMPIONS LEAGUE",emoji:"🏆",bg:"linear-gradient(135deg,#3a1c71,#ff7a1a)",title:"Knockout draw sets up heavyweight clashes",text:"Two major ties headline the Round of 16, with the first legs scheduled for February."},
+ {cat:"TRANSFERS",emoji:"🔁",bg:"linear-gradient(135deg,#7a1030,#ff3b57)",title:"January transfer window: players to watch",text:"Top clubs are searching for strikers and midfielders, but no deal is final without official confirmation."}
 ];
 // Official / legal watch links only. Availability depends on country & rights.
 const WATCH = [
- {name:"ICC Official",desc:"International cricket fixtures, scores, highlights. Kuch regions mein ICC.tv live coverage.",url:"https://www.icc-cricket.com/icc-events"},
- {name:"FIFA Official",desc:"World Cup aur international football ki official info, fixtures aur highlights.",url:"https://www.fifa.com"},
- {name:"Premier League",desc:"Official fixtures, tables, stats aur broadcaster guide (Where to Watch).",url:"https://www.premierleague.com"},
- {name:"UEFA Official",desc:"Champions League / Europa League official match centre aur highlights.",url:"https://www.uefa.com"},
- {name:"ESPNcricinfo",desc:"Ball-by-ball commentary aur scorecards (legal score coverage).",url:"https://www.espncricinfo.com"},
- {name:"BBC Sport",desc:"Live text commentary, scores aur results — football, cricket aur zyada.",url:"https://www.bbc.com/sport"}
+ {name:"ICC Official",desc:"International cricket fixtures, scores and highlights, with ICC.tv live coverage in selected regions.",url:"https://www.icc-cricket.com/icc-events"},
+ {name:"FIFA Official",desc:"Official World Cup and international football news, fixtures and highlights.",url:"https://www.fifa.com"},
+ {name:"Premier League",desc:"Official fixtures, tables, statistics and the Where to Watch broadcaster guide.",url:"https://www.premierleague.com"},
+ {name:"UEFA Official",desc:"Official Champions League and Europa League match centre and highlights.",url:"https://www.uefa.com"},
+ {name:"ESPNcricinfo",desc:"Ball-by-ball commentary and scorecards with legal score coverage.",url:"https://www.espncricinfo.com"},
+ {name:"BBC Sport",desc:"Live text commentary, scores and results across football, cricket and more.",url:"https://www.bbc.com/sport"}
 ];
