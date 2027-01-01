@@ -356,3 +356,38 @@ footer{background:#020617;border-top:1px solid var(--pro-line)}
 .hero .hln-badge{width:72px;height:72px;flex-basis:72px;font-size:22px}
 @media(max-width:980px){.hero .hero-live-now{min-height:0}}
 @media(max-width:640px){.hero .hero-live-now{padding:20px 18px}.hero .hln-badge{width:52px;height:52px;flex-basis:52px}}
+
+/* Live score + match highlights image slide (no video on home) */
+.hero .hero-score-stage{position:relative;align-self:stretch;min-height:340px;border-radius:24px;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 4px rgba(242,109,0,.08);background:#081426}
+.hln-slides{position:absolute;inset:0;z-index:0}
+.hln-slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transform:scale(1.06);transition:opacity 1.4s ease-in-out;pointer-events:none}
+.hln-slides img.active{opacity:1;z-index:1;animation:hlnKenBurns 7s linear forwards}
+@keyframes hlnKenBurns{from{transform:scale(1.06)}to{transform:scale(1.13)}}
+.hln-slides:after{content:"";position:absolute;inset:0;z-index:2;background:linear-gradient(115deg,rgba(3,10,24,.72) 0%,rgba(3,10,24,.45) 55%,rgba(3,10,24,.62) 100%)}
+.hero .hero-score-stage .hero-live-now{position:relative;z-index:3;height:100%;min-height:340px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;padding:28px 30px 52px;border-radius:24px;background:linear-gradient(120deg,rgba(8,20,38,.82),rgba(14,33,71,.68) 60%,rgba(58,13,22,.78));border:1px solid rgba(255,255,255,.18);border-left:6px solid var(--pro-red,#e51d2e);box-shadow:none;text-shadow:0 2px 14px rgba(0,0,0,.55)}
+.hln-slide-dots{position:absolute;left:30px;bottom:18px;z-index:4;display:flex;gap:7px}
+.hln-slide-dots span{width:9px;height:9px;border-radius:999px;background:rgba(255,255,255,.45);transition:all .4s ease}
+.hln-slide-dots span.active{width:26px;background:#f26d00}
+.hln-photo-credit{position:absolute;right:18px;bottom:13px;z-index:4;color:#dbe6f7;font-size:11.5px;font-weight:700;background:rgba(3,10,24,.55);padding:5px 10px;border-radius:999px;text-decoration:none}
+a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
+@media(max-width:980px){.hero .hero-score-stage{min-height:0}.hero .hero-score-stage .hero-live-now{min-height:0}}
+@media(max-width:640px){.hero .hero-score-stage .hero-live-now{padding:20px 18px 52px}.hln-slide-dots{left:18px}.hln-photo-credit{right:12px;font-size:10.5px;max-width:62%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media(prefers-reduced-motion:reduce){.hln-slides img{transition:none}.hln-slides img.active{animation:none;transform:none}}
+
+/* Score card prominence: hero LIVE NOW panel reads as a proper score card
+   over the match-photo slide; other live matches get mini score cards. */
+.hero .hero-score-stage .hero-live-now{background:linear-gradient(120deg,rgba(5,14,32,.90),rgba(10,28,61,.84) 60%,rgba(46,8,18,.88));backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.hero .hln-head{border-bottom:1px solid rgba(255,255,255,.18);padding-bottom:14px}
+.hero .hln-body{background:rgba(3,10,24,.45);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:22px 24px 16px;margin:16px 0 14px}
+.hln-others{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:16px}
+.hln-mini-card{display:block;background:rgba(3,10,24,.62);border:1px solid rgba(255,255,255,.20);border-left:4px solid #e51d2e;border-radius:14px;padding:12px 14px;color:#fff;text-decoration:none}
+.hln-mini-card:hover{background:rgba(242,109,0,.85)}
+.hln-mini-head{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}
+.hln-mini-head b{color:#ff5b6a;font-size:12px;letter-spacing:.8px}
+.hln-mini-card:hover .hln-mini-head b{color:#fff}
+.hln-mini-head small{color:#ffb26b;font-weight:800;font-size:11.5px;text-align:right}
+.hln-mini-row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:3px 0}
+.hln-mini-row span{font-weight:700;font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hln-mini-row strong{font-size:20px;letter-spacing:-.5px;white-space:nowrap}
+.hln-mini-foot{display:block;color:#dbe6f7;font-size:12px;font-weight:700;margin-top:7px}
+@media(max-width:640px){.hero .hln-body{padding:18px 14px 12px}.hln-others{grid-template-columns:1fr}}
