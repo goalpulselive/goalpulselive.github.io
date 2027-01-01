@@ -1,6 +1,6 @@
 // GoalPulse Live — fallback snapshot checked 1 Jan 2027, 10:23 AM PKT.
 // live.js replaces MATCHES automatically from the free public SportScore API
-// (football + cricket, no API key, CORS-open, 60-second refresh). If the API
+// (football + cricket, no API key, CORS-open, 10-second live check). If the API
 // is unavailable, this checked snapshot remains on screen as the fallback.
 let MATCHES = [
  {sport:"cricket",league:"Big Bash League • Match 19",minute:"4.2 ov",home:"Melbourne Renegades",away:"Sydney Sixers",hs:"—",as:"23/2",info:"LIVE at 10:23 AM PKT, 1 Jan 2027 • Source: Cricket Australia (cricket.com.au)",venue:"Melbourne",color1:"#d71920",color2:"#e6007e"},
