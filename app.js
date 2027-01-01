@@ -24,6 +24,29 @@ function heroMatches(){
   const live=MATCHES.filter(m=>m.status==="live");
   return live.length?live:MATCHES.slice(0,4);
 }
+
+/* Match banner over the slide: gives the background slide the identity of
+   the exact top live match (teams, league, score, overs/minute) and updates
+   with every score refresh, without resetting the slide. The background
+   photos are real sport/team photos, not photos of the exact live match. */
+function teamColor(name,fallback,leagueIsPsl){
+  const t=typeof pslTeamFor==="function"?pslTeamFor(name,leagueIsPsl):null;
+  return (t&&t.color)||fallback||"#334155";
+}
+function renderMatchBanner(m){
+  const banner=$("#hlnMatchBanner"); if(!banner||!m) return;
+  const isLive=m.status==="live";
+  const leagueIsPsl=/\bpsl\b|pakistan super league/i.test(String(m.league||""));
+  const c1=teamColor(m.home,m.color1,leagueIsPsl),c2=teamColor(m.away,m.color2,leagueIsPsl);
+  banner.style.background=`linear-gradient(90deg,${c1} 0%,rgba(3,10,24,.92) 38%,rgba(3,10,24,.92) 62%,${c2} 100%)`;
+  banner.innerHTML=`<div class="hmb-row">
+    <span class="hmb-live ${isLive?"":"next"}">${isLive?"● LIVE":"NEXT"}</span>
+    <span class="hmb-team"><span class="hmb-badge" style="background:${esc(c1)}">${esc(initials(m.home))}</span><strong>${esc(m.home)}</strong></span>
+    <span class="hmb-score"><b>${esc(m.hs)}</b><span>—</span><b>${esc(m.as)}</b></span>
+    <span class="hmb-team away"><strong>${esc(m.away)}</strong><span class="hmb-badge" style="background:${esc(c2)}">${esc(initials(m.away))}</span></span>
+  </div>
+  <div class="hmb-meta">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}<span>● ${esc(m.minute)}</span></div>`;
+}
 function renderHeroLiveNow(){
   const box=$("#heroLiveNow"); if(!box) return;
   const live=MATCHES.filter(m=>m.status==="live");
@@ -31,11 +54,12 @@ function renderHeroLiveNow(){
   const isLive=m.status==="live";
   const others=live.slice(1,4);
   syncScoreSlides(m);
+  renderMatchBanner(m);
   box.innerHTML=`<div class="hln-head"><span class="hln-live ${isLive?"":"next"}">${isLive?"● LIVE NOW":"NEXT MATCH"}</span><span class="hln-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</span><span class="hln-updated" id="heroLiveUpdated">${isLive?"Auto updates every 10 seconds":"Live score will appear here automatically"}</span></div>
   <div class="hln-body">
-    <div class="hln-team"><span class="badge hln-badge" style="background:${esc(m.color1)}">${esc(initials(m.home))}</span><strong>${esc(m.home)}</strong></div>
+    <div class="hln-team"><span class="badge hln-badge" style="background:${esc(teamColor(m.home,m.color1,/\bpsl\b|pakistan super league/i.test(String(m.league||""))))}">${esc(initials(m.home))}</span><strong>${esc(m.home)}</strong></div>
     <div class="hln-score"><b>${esc(m.hs)}</b><span>—</span><b>${esc(m.as)}</b><small>● ${esc(m.minute)}</small></div>
-    <div class="hln-team away"><strong>${esc(m.away)}</strong><span class="badge hln-badge" style="background:${esc(m.color2)}">${esc(initials(m.away))}</span></div>
+    <div class="hln-team away"><strong>${esc(m.away)}</strong><span class="badge hln-badge" style="background:${esc(teamColor(m.away,m.color2,/\bpsl\b|pakistan super league/i.test(String(m.league||""))))}">${esc(initials(m.away))}</span></div>
   </div>
   <div class="hln-foot"><span>${esc(m.info)} · 📍 ${esc(m.venue)}</span><a href="#match-centre">Open Match Centre →</a></div>
   ${others.length?`<div class="hln-others">${others.map(o=>`<a class="hln-mini-card" href="#live"><span class="hln-mini-head"><b>● LIVE</b><small>${o.sport==="football"?"⚽":"🏏"} ${esc(o.league)}</small></span><span class="hln-mini-row"><span>${esc(o.home)}</span><strong>${esc(o.hs)}</strong></span><span class="hln-mini-row"><span>${esc(o.away)}</span><strong>${esc(o.as)}</strong></span><span class="hln-mini-foot">${esc(o.minute)}</span></a>`).join("")}</div>`:""}`;
@@ -50,18 +74,18 @@ function renderCats(){const cats=[["⚽","Football","football"],["🏏","Cricket
    PSL match -> both teams' player photos first, then Gaddafi Stadium.
    These are real sport/team photos, not photos of the exact live match. */
 const PSL_TEAM_PHOTOS=[
- {tokens:["kingsmen"],city:"hyderabad",photos:[{src:"images/psl-teams/hyderabad-mitchell-marsh.jpg",alt:"Mitchell Marsh, Hyderabad Kingsmen",credit:"Prime Video AU & NZ, CC BY 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Mitchell_Marsh_The_Test_clip.png"}]},
- {tokens:["islamabad united"],city:"islamabad",photos:[
+ {tokens:["kingsmen"],color:"#334155",city:"hyderabad",photos:[{src:"images/psl-teams/hyderabad-mitchell-marsh.jpg",alt:"Mitchell Marsh, Hyderabad Kingsmen",credit:"Prime Video AU & NZ, CC BY 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Mitchell_Marsh_The_Test_clip.png"}]},
+ {tokens:["islamabad united"],color:"#d71920",city:"islamabad",photos:[
    {src:"images/psl-teams/islamabad-jonny-bairstow.jpg",alt:"Jonny Bairstow, Islamabad United",credit:"Dave Morton, Public domain / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Revis_and_Bairstow.jpg"},
    {src:"images/psl-teams/islamabad-shadab-khan.png",alt:"Shadab Khan, Islamabad United captain",credit:"Pakistan Cricket, CC BY 3.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Shadab_Khan.png"}]},
- {tokens:["karachi kings"],city:"karachi",photos:[
+ {tokens:["karachi kings"],color:"#1d4ed8",city:"karachi",photos:[
    {src:"images/psl-teams/karachi-adil-rashid.jpg",alt:"Adil Rashid, Karachi Kings",credit:"Dave Morton, Public domain / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:1_13_Adil_Rashid.jpg"},
    {src:"images/psl-teams/karachi-hasan-ali.jpg",alt:"Hasan Ali, Karachi Kings",credit:"A I MD hasan, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Hasan_ali_(cropped).jpg"}]},
- {tokens:["qalandars"],city:"lahore",photos:[{src:"images/psl-teams/lahore-sikandar-raza.jpg",alt:"Sikandar Raza, Lahore Qalandars",credit:"Storm machine, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Sikandar_Raza_2022.jpg"}]},
- {tokens:["multan sultans"],city:"multan",photos:[{src:"images/psl-teams/multan-steve-smith.jpg",alt:"Steve Smith, Multan Sultans",credit:"DustyNail, CC0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20251224_Steve_Smith_02.jpg"}]},
- {tokens:["zalmi"],city:"peshawar",photos:[{src:"images/psl-teams/peshawar-aaron-hardie.jpg",alt:"Aaron Hardie, Peshawar Zalmi",credit:"Servite et contribuere, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Aaron_Hardie_Bowling_5_December,_2026.jpg"}]},
- {tokens:["gladiators"],city:"quetta",photos:[{src:"images/psl-teams/quetta-wanindu-hasaranga.jpg",alt:"Wanindu Hasaranga, Quetta Gladiators",credit:"04 ATM 04, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Waniya.jpg"}]},
- {tokens:["rawalpindiz"],city:"rawalpindi",photos:[{src:"images/psl-teams/rawalpindiz-david-warner.jpg",alt:"David Warner, Rawalpindiz",credit:"Neb, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:David_Warner_200_vs_South_Africa_2.jpg"}]}
+ {tokens:["qalandars"],color:"#12805c",city:"lahore",photos:[{src:"images/psl-teams/lahore-sikandar-raza.jpg",alt:"Sikandar Raza, Lahore Qalandars",credit:"Storm machine, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Sikandar_Raza_2022.jpg"}]},
+ {tokens:["multan sultans"],color:"#0e7490",city:"multan",photos:[{src:"images/psl-teams/multan-steve-smith.jpg",alt:"Steve Smith, Multan Sultans",credit:"DustyNail, CC0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:20251224_Steve_Smith_02.jpg"}]},
+ {tokens:["zalmi"],color:"#eab308",city:"peshawar",photos:[{src:"images/psl-teams/peshawar-aaron-hardie.jpg",alt:"Aaron Hardie, Peshawar Zalmi",credit:"Servite et contribuere, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Aaron_Hardie_Bowling_5_December,_2026.jpg"}]},
+ {tokens:["gladiators"],color:"#7c3aed",city:"quetta",photos:[{src:"images/psl-teams/quetta-wanindu-hasaranga.jpg",alt:"Wanindu Hasaranga, Quetta Gladiators",credit:"04 ATM 04, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:Waniya.jpg"}]},
+ {tokens:["rawalpindiz"],color:"#475569",city:"rawalpindi",photos:[{src:"images/psl-teams/rawalpindiz-david-warner.jpg",alt:"David Warner, Rawalpindiz",credit:"Neb, CC BY-SA 4.0 / Wikimedia Commons",url:"https://commons.wikimedia.org/wiki/File:David_Warner_200_vs_South_Africa_2.jpg"}]}
 ];
 const GADDAFI_SLIDE={src:"images/gaddafi-psl.jpg",alt:"Gaddafi Stadium Lahore during PSL",credit:"PCB via Wikimedia Commons, CC0"};
 const CRICKET_SLIDES=[HERO_PHOTOS.cricket[0],HERO_PHOTOS.cricket[1],
@@ -130,7 +154,7 @@ function startScoreSlides(){
   if(reduced||scoreSlideTimer) return;
   scoreSlideTimer=setInterval(()=>{if(!document.hidden&&currentSlides.length>1)showScoreSlide(scoreSlideIdx+1);},6000);
 }
-if(typeof window!=="undefined") window.GoalPulseSlides={slideSetForMatch,syncScoreSlides,showScoreSlide,
+if(typeof window!=="undefined") window.GoalPulseSlides={slideSetForMatch,syncScoreSlides,showScoreSlide,renderMatchBanner,teamColor,
   getState:()=>({key:currentSlideKey,idx:scoreSlideIdx,srcs:currentSlides.map(s=>s.src)})};
 
 function renderRows(el,rows,score){
