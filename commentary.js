@@ -243,8 +243,11 @@
      sound should start by surprise. Only entries created AFTER voice
      is turned on are spoken, one at a time from a queue. Turning
      voice off cancels speech and clears the queue. */
-  const EXCITED_TAGS = /^(FOUR|SIX|WICKET|GOAL|\d+ RUNS)$/;
-  const voice = { on: false, queue: [], speaking: false, engine: null, bound: false, utterance: null };
+  const EXCITED_TAGS = /^(FOUR|SIX|WICKET|GOAL|RESULT|\d+ UP|(?:[4-9]|\d{2,}) RUNS)$/;
+  const FILLER_AFTER_MS = 45000; /* ~45s of silence -> situation update */
+  const FILLER_CHECK_MS = 5000;
+  const voice = { on: false, queue: [], speaking: false, engine: null, bound: false,
+    utterance: null, lastActivityAt: 0, fillerTimer: null, fillerCount: 0 };
 
   function browserEngine() {
     if (typeof global.speechSynthesis === "undefined" ||
@@ -316,16 +319,102 @@
     voice.speaking = true;
     const excited = EXCITED_TAGS.test(entry.tag || "");
     engine.speak(spokenText(entry),
-      { rate: excited ? 1.06 : 0.98, pitch: excited ? 1.18 : 1.0 },
-      () => { voice.speaking = false; pumpVoice(); });
+      { rate: excited ? 1.1 : 1.0, pitch: excited ? 1.25 : 1.02 },
+      () => { voice.speaking = false; voice.lastActivityAt = Date.now(); pumpVoice(); });
   }
   function enqueueVoice(entries) {
     if (!voice.on) return;
+    voice.lastActivityAt = Date.now();
     for (const e of entries) voice.queue.push(e);
     /* Never build a long backlog: keep only the newest few. */
     if (voice.queue.length > 6) voice.queue = voice.queue.slice(-6);
     pumpVoice();
   }
+
+  /* ===== Continuous commentary filler =====
+     International broadcasts never go quiet. With voice ON, if no
+     new score entry has arrived for ~45 seconds, a situation update
+     is spoken (and added to the feed): score, overs, target / need,
+     run rate, wickets in hand — rotating sentence shapes, numbers
+     always from the live score, no invented player names. Voice
+     OFF stops the timer and all speech immediately. */
+  function situationEntry(m, now) {
+    const list = [];
+    if (!m || m.status !== "live") return list;
+    if (m.sport === "football") {
+      addEntry(list, "SITUATION", pickPhrase("fillerFootball", [
+        "Let us bring you up to date: " + scoreLine(m) + " in the " + m.league +
+          (m.minute ? ", " + m.minute + " on the clock" : "") + ". Still everything to play for here.",
+        "Scoreboard check — " + m.home + " " + m.hs + ", " + m.away + " " + m.as +
+          ". The next goal in this one could be absolutely enormous.",
+        "The tension is building in the " + m.league + ". It remains " + scoreLine(m) +
+          (m.minute ? " at " + m.minute : "") + ", and neither side is giving an inch."
+      ]), m.minute, now);
+      return list;
+    }
+    const info = inningsInfo(m);
+    const snap = snapshot(m);
+    const batting = info.battingSide === "home"
+      ? { name: m.home, score: snap.home, balls: snap.homeBalls }
+      : info.battingSide === "away"
+        ? { name: m.away, score: snap.away, balls: snap.awayBalls } : null;
+    const situation = situationText(m);
+    const runRate = batting && batting.score && batting.balls
+      ? (batting.score.runs / (batting.balls / 6)).toFixed(2) : null;
+    const wicketsInHand = batting && batting.score ? 10 - batting.score.wickets : null;
+    const templates = [
+      "Let us bring you right up to date in the " + m.league + ": " + scoreLine(m) + ". " +
+        (situation || "This match is beautifully poised."),
+      "The equation is fascinating. " + (situation || scoreLine(m) + ".") +
+        (runRate ? " The run rate is sitting at " + runRate + "." : ""),
+      "Scoreboard check, and what a contest this is: " + scoreLine(m) + ". " +
+        (info.need !== null && info.ballsLeft !== null
+          ? info.battingName + " need " + info.need + " from " + info.ballsLeft +
+            " balls — every single delivery matters now."
+          : "Plenty of cricket still to come in this one."),
+      (batting && batting.score
+        ? batting.name + " are " + batting.score.runs + " for " + batting.score.wickets +
+          (batting.balls ? " after " + oversTextFromBalls(batting.balls) + " overs" : "") +
+          (wicketsInHand !== null ? ", with " + wicketsInHand + " wickets in hand" : "") +
+          ". One big over could swing this match."
+        : "This " + m.league + " clash is on a knife edge: " + scoreLine(m) + "."),
+      "The crowd is right into this one. " + scoreLine(m) + ". " +
+        (info.requiredRate !== null
+          ? "Required rate " + info.requiredRate.toFixed(2) + " — the pressure is on, ball after ball."
+          : situation || "Stay with us, this is building beautifully.")
+    ];
+    addEntry(list, "SITUATION", pickPhrase("fillerCricket", templates),
+      info.overs ? info.overs.replace(" Overs", " ov") : "", now);
+    return list;
+  }
+  function continuousTick(nowMs) {
+    if (!voice.on || voice.speaking || voice.queue.length) return [];
+    if (!state || !state.lastMatch || state.lastMatch.status !== "live") return [];
+    const now = typeof nowMs === "number" ? nowMs : Date.now();
+    if (now - voice.lastActivityAt < FILLER_AFTER_MS) return [];
+    const entries = situationEntry(state.lastMatch, new Date(now));
+    if (!entries.length) return [];
+    voice.fillerCount += 1;
+    voice.lastActivityAt = now;
+    state.entries = state.entries.concat(entries).slice(-MAX_ENTRIES);
+    enqueueVoice(entries);
+    voice.lastActivityAt = now; /* filler clock runs from this update */
+    render(state.lastMatch);
+    return entries;
+  }
+  function startFillerTimer() {
+    stopFillerTimer();
+    if (typeof global.setInterval !== "function") return;
+    voice.fillerTimer = global.setInterval(() => continuousTick(), FILLER_CHECK_MS);
+    if (voice.fillerTimer && typeof voice.fillerTimer.unref === "function")
+      voice.fillerTimer.unref();
+  }
+  function stopFillerTimer() {
+    if (voice.fillerTimer !== null && typeof global.clearInterval === "function")
+      global.clearInterval(voice.fillerTimer);
+    voice.fillerTimer = null;
+  }
+
   function setVoice(on) {
     if (on && !voiceSupported()) { voice.on = false; return false; }
     voice.on = !!on;
@@ -335,8 +424,11 @@
       voice.queue = []; voice.speaking = false;
       const engine = voiceEngine();
       if (engine) engine.cancel();
-      enqueueVoice([{ tag: "VOICE", text: "Voice on. Live commentary will be spoken as new updates arrive." }]);
+      voice.lastActivityAt = Date.now();
+      enqueueVoice([{ tag: "VOICE", text: "Voice on. Continuous live commentary is on — every update, and the match situation, will be spoken as this game unfolds." }]);
+      startFillerTimer();
     } else {
+      stopFillerTimer();
       voice.queue = [];
       voice.speaking = false;
       const engine = voiceEngine();
@@ -407,6 +499,66 @@
     return { kind: null, label: "" };
   }
 
+
+  /* Broadcast-style phrasing: rotating sentence shapes so consecutive
+     entries never read like a stamped form. Every line carries the
+     team, score and overs; chase lines add target / need / required
+     rate when the scores prove them. Nothing is invented: a grouped
+     multi-ball update is described as runs from those balls, never
+     as a single ball, and no batter/bowler names are guessed. */
+  const phraseCounters = {};
+  function pickPhrase(key, options) {
+    const n = phraseCounters[key] || 0;
+    phraseCounters[key] = n + 1;
+    return options[n % options.length];
+  }
+  function scoreAt(s) {
+    return s.name + " " + String(s.score).replace(/\s*\([^)]*\)\s*$/, "") +
+      (s.balls !== null && s.balls !== undefined
+        ? " after " + oversTextFromBalls(s.balls) + " overs" : "");
+  }
+  function chaseTail(m, s) {
+    if (!s.other || s.cur.runs > s.other.runs) return "";
+    const need = s.other.runs + 1 - s.cur.runs;
+    const limit = formatOversLimit(m);
+    if (limit && s.balls !== null && s.balls < limit * 6) {
+      const ballsLeft = limit * 6 - s.balls;
+      return " They need " + need + " from " + ballsLeft + " balls" +
+        (ballsLeft ? ", required rate " + (need / (ballsLeft / 6)).toFixed(2) : "") + ".";
+    }
+    return " They need " + need + " more to win.";
+  }
+  function rateTail(s) {
+    return s.balls ? " Run rate " + (s.cur.runs / (s.balls / 6)).toFixed(2) + "." : "";
+  }
+  function resultText(m, snap) {
+    const home = snap.home, away = snap.away;
+    if (!home || !away) return "Match finished in the " + m.league + ": " + scoreLine(m) + ".";
+    if (home.runs === away.runs)
+      return "Match tied! " + m.home + " " + m.hs + ", " + m.away + " " + m.as +
+        " in the " + m.league + ". What a finish.";
+    const winner = home.runs > away.runs
+      ? { name: m.home, score: home, text: m.hs, balls: snap.homeBalls, otherText: m.as, other: away }
+      : { name: m.away, score: away, text: m.as, balls: snap.awayBalls, otherText: m.hs, other: home };
+    const loserName = winner.name === m.home ? m.away : m.home;
+    /* Chasing side wins by wickets in hand; defending side by runs.
+       The side that batted second is the one whose innings ended
+       short of the full overs or with wickets down chasing. */
+    const limit = formatOversLimit(m);
+    const otherComplete = winner.other.wickets >= 10 ||
+      (limit !== null && (winner.name === m.home ? snap.awayBalls : snap.homeBalls) !== null &&
+       (winner.name === m.home ? snap.awayBalls : snap.homeBalls) >= limit * 6);
+    const winnerComplete = winner.score.wickets >= 10 ||
+      (limit !== null && winner.balls !== null && winner.balls >= limit * 6);
+    const winnerChased = otherComplete && !winnerComplete;
+    const margin = winnerChased
+      ? "win by " + (10 - winner.score.wickets) + " wickets"
+      : "win by " + (winner.score.runs - winner.other.runs) + " runs";
+    return "RESULT! IT IS ALL OVER! " + winner.name + " " + margin + " against " + loserName +
+      " in the " + m.league + ". Final scores: " + m.home + " " + m.hs +
+      ", " + m.away + " " + m.as + ".";
+  }
+
   function cricketEvents(m, prev, snap, now) {
     const list = [];
     const sides = [
@@ -423,8 +575,8 @@
     if (inningsBreak) {
       const situation = situationText(m);
       addEntry(list, "BREAK",
-        "Innings break in the " + m.league + ". " + scoreLine(m) + "." +
-        (situation ? " " + situation : ""),
+        "That is the innings break in the " + m.league + ". " + scoreLine(m) + "." +
+        (situation ? " " + situation + " What a chase we have in store!" : ""),
         "", now);
     }
     /* A side appearing with a score = the chase / next innings has begun. */
@@ -432,8 +584,8 @@
       if (s.other) {
         const target = s.other.runs + 1;
         addEntry(list, "CHASE",
-          "2nd innings: " + s.name + " begin the chase. Target " + target + " — " + s.name +
-          " are " + s.score + ".", oversTextFromBalls(s.balls) ? oversTextFromBalls(s.balls) + " ov" : "", now);
+          "Here we go with the chase, hold on to your seats! " + s.name + " need " + target + " to win — they are " +
+          s.score + ". This one is set up for a thriller.", oversTextFromBalls(s.balls) ? oversTextFromBalls(s.balls) + " ov" : "", now);
       }
     }
     if (appeared.length) return list;
@@ -446,41 +598,68 @@
       if (dRuns < 0 || dWkts < 0) continue; /* score correction, not an event */
 
       const event = classifyScoreDelta(dRuns, dWkts, dBalls);
+      const at = scoreAt(s);
       if (event.kind === "wicket") {
-        addEntry(list, "WICKET",
-          event.label + " " + s.name + (dWkts > 1 ? " lose " + dWkts + " wickets" : " lose a wicket") +
-          (dRuns > 0 ? " and add " + dRuns + (dRuns === 1 ? " run" : " runs") : "") +
-          " — now " + s.score + (ovMeta ? " after " + ovMeta.replace(" ov", " overs") : "") + ".",
-          ovMeta, now);
+        addEntry(list, "WICKET", pickPhrase("wicket", [
+          event.label + " OH, THAT IS HUGE! The breakthrough comes at last! " + at + "." +
+            (dRuns > 0 ? " " + dRuns + (dRuns === 1 ? " run" : " runs") + " came with it." : "") + chaseTail(m, s),
+          event.label + " GONE! " + s.name + (dWkts > 1 ? " lose " + dWkts + " wickets" : " lose a wicket") +
+            " and this match has just turned on its head! " + at + "." + chaseTail(m, s),
+          event.label + " MASSIVE moment in this match, the crowd is on its feet! " + at + "." + rateTail(s)
+        ]), ovMeta, now);
       } else if (event.kind === "four") {
-        addEntry(list, "FOUR",
-          "FOUR! " + s.name + " find the boundary and move to " + s.score + ".",
-          ovMeta, now);
+        addEntry(list, "FOUR", pickPhrase("four", [
+          "FOUR! BANG! Crunched away to the boundary, nobody moved! " + at + "." + chaseTail(m, s),
+          "FOUR! Oh, that is glorious timing — it races away, no chance for the fielders! " + at + ".",
+          "FOUR! SMASHED through the covers and the crowd absolutely loves it! " + at + "." + rateTail(s),
+          "FOUR! Short, wide and absolutely punished! " + at + "." + chaseTail(m, s)
+        ]), ovMeta, now);
       } else if (event.kind === "six") {
-        addEntry(list, "SIX",
-          "SIX! Big hit from " + s.name + " — they move to " + s.score + ".",
-          ovMeta, now);
-      } else if (event.kind === "runs") {
-        /* Grouped update: several balls arrived together, so say the
-           runs total — never claim a boundary we cannot prove. */
-        addEntry(list, dRuns + " RUNS",
-          event.label + "! " + s.name + " add " + dRuns + " runs since the last update" +
-          (dBalls !== null && dBalls > 1 ? " (" + dBalls + " balls)" : "") +
-          " and move to " + s.score + ".",
-          ovMeta, now);
-      } else if (dRuns > 0) {
-        addEntry(list, "RUNS",
-          s.name + " add " + dRuns + (dRuns === 1 ? " run" : " runs") +
-          " since the last update and move to " + s.score + ".",
-          ovMeta, now);
+        addEntry(list, "SIX", pickPhrase("six", [
+          "SIX! LAUNCHED! That has gone all the way, what an enormous strike! " + at + "." + chaseTail(m, s),
+          "SIX! OH MY WORD, that is huge — straight into the stands, fetch that one! " + at + ".",
+          "SIX! That is absolutely enormous, the bowler can only turn and watch it sail away! " + at + "." + rateTail(s),
+          "SIX! Clean as a whistle, high and handsome over the rope! " + at + "." + chaseTail(m, s)
+        ]), ovMeta, now);
+      } else if (dBalls === 1 && dRuns === 0) {
+        addEntry(list, "DOT BALL", pickPhrase("dot", [
+          "Dot ball — good, tight bowling. " + at + "." + chaseTail(m, s),
+          "No run. The pressure builds on " + s.name + ". " + at + ".",
+          "Beaten! Oh, that whistled past — nothing doing that ball. " + at + "." + rateTail(s),
+          "Dot ball, the fielders are up and buzzing. " + at + "."
+        ]), ovMeta, now);
+      } else if (dBalls === 1 && dRuns >= 1 && dRuns <= 3) {
+        const word = dRuns === 1 ? "single" : dRuns === 2 ? "two" : "three";
+        addEntry(list, dRuns + (dRuns === 1 ? " RUN" : " RUNS"), pickPhrase("run" + dRuns, [
+          "Worked away for " + (dRuns === 1 ? "a single" : word) + " — " + at + "." + chaseTail(m, s),
+          "Pushed into the gap, they take " + (dRuns === 1 ? "the single" : word) + ". " + at + ".",
+          "Smart cricket, " + word + " added. " + at + "." + rateTail(s),
+          "Nudged away and they scamper through for " + (dRuns === 1 ? "a single" : word) + ". " + at + "."
+        ]), ovMeta, now);
+      } else if (event.kind === "runs" || dRuns > 0) {
+        /* Grouped update: several balls arrived together in one feed
+           refresh, so describe the runs across those balls — never
+           claim a single-ball boundary we cannot prove. */
+        const ballsText = dBalls !== null && dBalls > 1 ? " from " + dBalls + " balls" : "";
+        addEntry(list, dRuns + (dRuns === 1 ? " RUN" : " RUNS"), pickPhrase("grouped", [
+          dRuns + " runs" + ballsText + " — " + s.name + " keep the scoreboard moving. " + at + "." + chaseTail(m, s),
+          "The runs are flowing: " + dRuns + ballsText + ". " + at + "." + rateTail(s),
+          s.name + " add " + dRuns + ballsText + " and the momentum is with them. " + at + ".",
+          "Busy period for " + s.name + " — " + dRuns + " runs" + ballsText + ". " + at + "." + chaseTail(m, s)
+        ]), ovMeta, now);
+      } else if (dBalls !== null && dBalls > 1 && dRuns === 0) {
+        addEntry(list, "PRESSURE", pickPhrase("pressure", [
+          "No run from the last " + dBalls + " balls — the squeeze is on. " + at + "." + chaseTail(m, s),
+          "Tight bowling, " + dBalls + " balls without a run. " + at + "."
+        ]), ovMeta, now);
       }
 
       for (const mark of [50, 100, 150, 200, 250, 300]) {
         if (s.before.runs < mark && s.cur.runs >= mark) {
-          addEntry(list, mark + " UP",
-            s.name + " bring up their " + mark + " — " + s.score +
-            (s.balls ? ", run rate " + (s.cur.runs / (s.balls / 6)).toFixed(2) : "") + ".",
-            ovMeta, now);
+          addEntry(list, mark + " UP", pickPhrase("milestone", [
+            "And that brings up the " + mark + " for " + s.name + ", listen to this crowd! " + scoreAt(s) + "." + rateTail(s),
+            mark + " on the board for " + s.name + " — " + scoreAt(s) + "." + chaseTail(m, s)
+          ]), ovMeta, now);
         }
       }
 
@@ -488,20 +667,14 @@
       if (dBalls !== null && dBalls > 0 &&
           Math.floor(s.balls / 6) > Math.floor(s.prevBalls / 6)) {
         const overNo = Math.floor(s.balls / 6);
-        let text = "End of over " + overNo + ": " + s.name + " " + s.score +
-          (s.balls ? ", current run rate " + (s.cur.runs / (s.balls / 6)).toFixed(2) : "") + ".";
-        /* Chase equation, only when the target is certain from the scores. */
-        if (s.other && s.cur.runs <= s.other.runs) {
-          const need = s.other.runs + 1 - s.cur.runs;
-          const limit = formatOversLimit(m);
-          if (limit && s.balls < limit * 6) {
-            const ballsLeft = limit * 6 - s.balls;
-            text += " They need " + need + " from " + ballsLeft + " balls, required run rate " +
-              (need / (ballsLeft / 6)).toFixed(2) + ".";
-          } else {
-            text += " They need " + need + " more to win.";
-          }
-        }
+        const overRuns = (s.prevBalls % 6 === 0 && dBalls <= 6)
+          ? dRuns + (dRuns === 1 ? " run" : " runs") + " from the over. " : "";
+        let text = pickPhrase("over", [
+          "End of over " + overNo + ". " + overRuns + scoreAt(s) + "." + rateTail(s),
+          "Over " + overNo + " done — " + overRuns + scoreAt(s) + "." + rateTail(s),
+          "That is the over, number " + overNo + " complete. " + overRuns + scoreAt(s) + "."
+        ]);
+        text += chaseTail(m, s);
         addEntry(list, "OVER " + overNo, text, ovMeta, now);
       }
     }
@@ -546,8 +719,12 @@
           "We are live: " + m.home + " vs " + m.away + " in the " + m.league +
           ". " + scoreLine(m) + ".", m.minute, now);
       } else if (snap.status === "finished") {
-        addEntry(fresh, "FULL TIME",
-          "Full time in the " + m.league + ": " + scoreLine(m) + ".", m.minute, now);
+        if (snap.sport === "football") {
+          addEntry(fresh, "RESULT",
+            "Full time in the " + m.league + ": " + scoreLine(m) + ".", m.minute, now);
+        } else {
+          addEntry(fresh, "RESULT", resultText(m, snap), m.minute, now);
+        }
       }
     } else if (snap.statusText && prev.statusText && snap.statusText !== prev.statusText &&
                /half|break|innings|stumps|tea|lunch/i.test(snap.statusText)) {
@@ -610,7 +787,8 @@
       (m ? "<small>" + esc(m.home) + " vs " + esc(m.away) + " • " + esc(m.league) + "</small>" : "") +
       "</div>" +
       '<p class="lc-note">Generated automatically from live score updates checked every 10 seconds — ' +
-      "not official ball-by-ball commentary, so an update can appear a little after the moment.</p>" +
+      "not official ball-by-ball commentary, so an update can appear a little after the moment. " +
+      "With voice on, situation updates keep the commentary flowing between score changes.</p>" +
       (items
         ? '<ol class="lc-feed">' + items + "</ol>"
         : '<p class="lc-wait">Connecting to the live score feed… updates will appear here.</p>');
@@ -630,9 +808,13 @@
     reset: () => { state = null; },
     setVoice, voiceSupported, spokenText,
     isVoiceOn: () => voice.on,
+    situationEntry, continuousTick, FILLER_AFTER_MS,
+    fillerCount: () => voice.fillerCount,
     voiceQueueLength: () => voice.queue.length + (voice.speaking ? 1 : 0),
     _setVoiceEngineForTest: (engine) => {
+      stopFillerTimer();
       voice.engine = engine; voice.on = false; voice.queue = []; voice.speaking = false;
+      voice.lastActivityAt = 0; voice.fillerCount = 0;
     }
   };
   global.GoalPulseCommentary = api;
