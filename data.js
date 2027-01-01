@@ -1,9 +1,8 @@
-// GoalPulse Live — real snapshot checked 1 Jan 2027, 10:23 AM PKT. Sources: Premier League, Cricket Australia.
-// API structure example:
-//   Football: GET https://api.football-data.org/v4/competitions/PL/matches  (X-Auth-Token header, server-side only)
-//   Cricket:  CricketData.org / TheSportsDB endpoints (key server-side only, cache 60s)
-// Never put a real API key in this file.
-const MATCHES = [
+// GoalPulse Live — fallback snapshot checked 1 Jan 2027, 10:23 AM PKT.
+// live.js replaces MATCHES automatically from the free public SportScore API
+// (football + cricket, no API key, CORS-open, 60-second refresh). If the API
+// is unavailable, this checked snapshot remains on screen as the fallback.
+let MATCHES = [
  {sport:"cricket",league:"Big Bash League • Match 19",minute:"4.2 ov",home:"Melbourne Renegades",away:"Sydney Sixers",hs:"—",as:"23/2",info:"LIVE at 10:23 AM PKT, 1 Jan 2027 • Source: Cricket Australia (cricket.com.au)",venue:"Melbourne",color1:"#d71920",color2:"#e6007e"},
  {sport:"football",league:"Premier League • Matchweek 19",minute:"1 Jan • 8:00 PM GMT",home:"Leeds United",away:"Everton",hs:"v",as:"",info:"First Premier League match of 2027 • 2 Jan, 1:00 AM PKT • Source: Premier League",venue:"Elland Road",color1:"#f5c400",color2:"#003399"},
  {sport:"cricket",league:"Big Bash League • Match 20",minute:"Today • 1:15 PM PKT",home:"Brisbane Heat",away:"Hobart Hurricanes",hs:"v",as:"",info:"Upcoming today, 1 Jan 2027 • Source: Cricket Australia",venue:"Brisbane",color1:"#00a9a5",color2:"#5e2d91"}
