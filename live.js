@@ -50,6 +50,12 @@
       status.dataset.state = state;
       status.innerHTML = `<span class="live-api-dot" aria-hidden="true"></span>${message}`;
     }
+    const heroUpdated = $("#heroLiveUpdated");
+    if (heroUpdated) heroUpdated.textContent = state === "live" && lastSuccessfulAt
+      ? `Updated ${pktTime(lastSuccessfulAt)} • Auto check every 10 seconds`
+      : state === "fallback"
+        ? "Live feed unavailable • Showing last checked scores"
+        : "Connecting… Auto check every 10 seconds";
     const hero = $("#heroLiveStatus");
     if (hero) hero.textContent = state === "live"
       ? `● AUTO LIVE SCORES • UPDATED ${pktTime(lastSuccessfulAt || new Date())}`
