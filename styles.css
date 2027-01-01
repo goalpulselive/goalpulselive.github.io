@@ -419,3 +419,63 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
  .hero .hero-score-stage .hero-live-now{padding-top:132px}
 }
 @media(prefers-reduced-motion:reduce){.hmb-live{animation:none}}
+
+/* ===== Layout fix (1 Jan 2027, user screenshot) =====
+   Score card: bara score team naamon par overlap kar raha tha.
+   Mini cards oval ho gaye thay, banner mein naam kat raha tha. */
+/* Score card body: columns kabhi overlap na hon */
+.hero .hln-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"home away" "score score";gap:14px 18px}
+.hero .hln-team{grid-area:home}
+.hero .hln-team.away{grid-area:away}
+.hero .hln-score{grid-area:score;justify-self:center}
+.hero .hln-team{min-width:0;gap:12px}
+.hero .hln-team strong{min-width:0;font-size:clamp(17px,1.9vw,26px);line-height:1.15;overflow-wrap:break-word;hyphens:auto}
+.hero .hln-badge{width:56px;height:56px;flex:0 0 56px;font-size:18px}
+.hero .hln-score{min-width:0}
+.hero .hln-score b{font-size:clamp(34px,4.2vw,58px);letter-spacing:-1.5px}
+.hero .hln-score span{font-size:clamp(22px,2.6vw,34px);margin:0 8px}
+/* Mini score cards: normal rounded rectangle, oval nahi, text na kate */
+.hln-others a.hln-mini-card{border-radius:14px;padding:12px 14px}
+.hln-mini-head small{white-space:normal;overflow-wrap:break-word}
+.hln-mini-row span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.3}
+/* Match banner: team naam na kate, zaroorat par do line */
+.hmb-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px}
+.hmb-team{min-width:0}
+.hmb-team strong{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.15;font-size:clamp(14px,1.6vw,20px)}
+.hmb-score b{font-size:clamp(22px,2.6vw,34px)}
+.hero .hero-score-stage .hero-live-now{padding-top:138px}
+@media(max-width:900px){
+ .hero .hln-score b{font-size:clamp(34px,7vw,54px)}
+ .hero .hln-team strong{font-size:clamp(16px,3.4vw,24px)}
+}
+@media(max-width:640px){
+ /* Mobile: team upar, score beech, team neeche — overlap mumkin nahi */
+ .hero .hln-body{gap:10px;text-align:center}
+ .hero .hln-team,.hero .hln-team.away{justify-content:center;text-align:center;flex-direction:row}
+ .hero .hln-team strong{font-size:19px}
+ .hero .hln-badge{width:46px;height:46px;flex-basis:46px;font-size:15px}
+ .hero .hln-score b{font-size:clamp(36px,11vw,48px)}
+ .hln-others{grid-template-columns:1fr}
+ /* Banner mobile: pehli line LIVE + score, doosri line dono teams */
+ .hmb-row{grid-template-columns:auto 1fr auto;grid-template-areas:"live score score" "home home away";row-gap:8px}
+ .hmb-live{grid-area:live}
+ .hmb-score{grid-area:score;justify-self:end}
+ .hmb-team{grid-area:home}
+ .hmb-team.away{grid-area:away}
+ .hmb-team strong{font-size:14px}
+ .hmb-score b{font-size:22px}
+ .hero .hero-score-stage .hero-live-now{padding-top:176px}
+}
+/* Banner tang screen par do line: LIVE + score upar, teams neeche */
+@media(max-width:1400px){
+ .hmb-row{grid-template-columns:auto 1fr auto;grid-template-areas:"live score score" "home home away";row-gap:8px}
+ .hmb-live{grid-area:live}.hmb-score{grid-area:score;justify-self:end}
+ .hmb-team{grid-area:home}.hmb-team.away{grid-area:away}
+ .hero .hero-score-stage .hero-live-now{padding-top:182px}
+}
+@media(max-width:640px){
+ /* Mobile score card: har team apni line, score beech mein */
+ .hero .hln-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"home" "score" "away"}
+ .hero .hln-team strong{font-size:20px}
+ .hero .hero-score-stage .hero-live-now{padding-top:182px}
+}
