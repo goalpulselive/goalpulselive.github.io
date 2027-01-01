@@ -695,3 +695,12 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
  .pl-head small{flex-basis:100%}
 }
 @media(prefers-reduced-motion:reduce){.pl-live{animation:none}}
+
+/* Slide clarity fix (1 Jan 2027): BBL background image must be
+   recognisable, not grey-washed/blurred. Poster itself is opaque,
+   so only a light wash is needed for the head/foot text. */
+.hln-slides img{filter:saturate(1.15) contrast(1.05)}
+.hln-slides:after{background:linear-gradient(115deg,rgba(3,10,24,.38) 0%,rgba(3,10,24,.16) 55%,rgba(3,10,24,.34) 100%)}
+.hero .hero-score-stage .hero-live-now{background:linear-gradient(120deg,rgba(5,14,32,.42),rgba(10,28,61,.30) 60%,rgba(46,8,18,.42));backdrop-filter:none;-webkit-backdrop-filter:none}
+.hero .hln-head,.hero .hln-foot{background:rgba(3,10,24,.55);border-radius:14px;padding:10px 14px}
+.poster-target{display:block;background:#b91c1c;font-size:clamp(13px,1.8vw,18px);padding:10px 12px}

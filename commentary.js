@@ -18,8 +18,22 @@
   }[c]));
 
   function parseCricketScore(score) {
-    const hit = String(score ?? "").match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
-    return hit ? { runs: Number(hit[1]), wickets: Number(hit[2]) } : null;
+    /* Same robust shapes as app.js: "116/3 (11.2 ov)", "164-5",
+       plain runs, or {runs,wickets} objects. Exact-match parsing
+       made a suffixed score invisible and broke innings detection. */
+    if (score && typeof score === "object") {
+      const runs = Number(score.runs ?? score.total ?? score.score_runs);
+      if (Number.isFinite(runs)) {
+        const wkts = Number(score.wickets ?? score.wkts ?? score.wickets_down);
+        return { runs, wickets: Number.isFinite(wkts) ? wkts : 0 };
+      }
+      if (score.score !== undefined) return parseCricketScore(score.score);
+      return null;
+    }
+    const hit = String(score ?? "").match(/(\d+)\s*[\/-]\s*(\d+)\b/);
+    if (hit) return { runs: Number(hit[1]), wickets: Number(hit[2]) };
+    const plain = String(score ?? "").trim().match(/^\s*(\d+)\s*(?:\(|$)/);
+    return plain ? { runs: Number(plain[1]), wickets: 0 } : null;
   }
   function parseGoals(score) {
     const hit = String(score ?? "").match(/^\s*(\d+)\s*$/);
@@ -27,7 +41,9 @@
   }
   /* "12.3" overs -> 75 balls. A ball digit above 5 is not valid. */
   function ballsFromOvers(overs) {
-    const hit = String(overs ?? "").match(/^\s*(\d+)(?:\.(\d))?\s*$/);
+    if (overs && typeof overs === "object")
+      overs = overs.overs ?? overs.overs_bowled ?? overs.value;
+    const hit = String(overs ?? "").trim().match(/^(\d+)(?:\.(\d))?\b/);
     if (!hit) return null;
     const balls = hit[2] === undefined ? 0 : Number(hit[2]);
     if (balls > 5) return null;
@@ -47,6 +63,9 @@
         if (balls !== null) return balls;
       }
     }
+    const suffix = String(side === "home" ? m.hs : m.as)
+      .match(/\(\s*(\d+(?:\.\d)?)\s*(?:\/\s*\d+\s*)?ov\b/i);
+    if (suffix) { const b = ballsFromOvers(suffix[1]); if (b !== null) return b; }
     const name = side === "home" ? m.home : m.away;
     const info = String(m.info || "");
     const escaped = String(name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -88,13 +107,15 @@
       requiredRate: null, state: "" };
     if (!m || m.sport === "football") return empty;
     const raw = m.raw || {};
-    const statusText = [raw.status_text, m.minute, m.info, raw.result_text]
+    const statusText = [raw.status_text, m.minute, m.info, raw.result_text,
+      m.hs, m.as, raw.home_score_text, raw.away_score_text]
       .filter(Boolean).join(" ");
     const limit = formatOversLimit(m);
     const sideData = (side) => {
       let score = parseCricketScore(side === "home" ? m.hs : m.as);
       if (!score) score = parseCricketScore(raw[side + "_score_text"] ?? raw[side + "_score"]);
       const innings = Array.isArray(raw[side + "_innings"]) ? raw[side + "_innings"] : [];
+      if (!score && innings.length) score = parseCricketScore(innings[innings.length - 1]);
       const balls = sideOversBalls(m, side);
       return { side, name: side === "home" ? m.home : m.away, score, balls,
         inningsCount: innings.length,
@@ -223,7 +244,7 @@
      is turned on are spoken, one at a time from a queue. Turning
      voice off cancels speech and clears the queue. */
   const EXCITED_TAGS = /^(FOUR|SIX|WICKET|GOAL|\d+ RUNS)$/;
-  const voice = { on: false, queue: [], speaking: false, engine: null, bound: false };
+  const voice = { on: false, queue: [], speaking: false, engine: null, bound: false, utterance: null };
 
   function browserEngine() {
     if (typeof global.speechSynthesis === "undefined" ||
@@ -242,9 +263,30 @@
           if (en) u.voice = en;
         } catch (_) { /* default voice is fine */ }
         let finished = false;
-        const finish = () => { if (!finished) { finished = true; done(); } };
+        const finish = () => { if (!finished) { finished = true; voice.utterance = null; done(); } };
         u.onend = finish;
-        u.onerror = finish;
+        u.onerror = (ev) => {
+          /* Retry once with the plain default voice (no lang/voice
+             pick) — some Android browsers reject en-GB picks when
+             the voice list is still empty. */
+          if (!finished && !opts.retried &&
+              !/interrupted|canceled|cancelled/i.test(String(ev && ev.error || ""))) {
+            const retry = new global.SpeechSynthesisUtterance(text);
+            retry.rate = opts.rate; retry.volume = 1;
+            retry.onend = finish; retry.onerror = finish;
+            voice.utterance = retry;
+            try { global.speechSynthesis.resume(); } catch (_) {}
+            global.speechSynthesis.speak(retry);
+            return;
+          }
+          finish();
+        };
+        /* Keep a live reference: Chrome can garbage-collect an
+           unreferenced utterance and silently never speak it.
+           resume() clears the paused state Chrome/Android often
+           starts in, which made the button look dead. */
+        voice.utterance = u;
+        try { global.speechSynthesis.resume(); } catch (_) {}
         global.speechSynthesis.speak(u);
       },
       cancel() { try { global.speechSynthesis.cancel(); } catch (_) {} }
@@ -288,6 +330,11 @@
     if (on && !voiceSupported()) { voice.on = false; return false; }
     voice.on = !!on;
     if (voice.on) {
+      /* Clear any stuck/paused speech from before, inside the tap
+         handler, then speak the confirmation straight away. */
+      voice.queue = []; voice.speaking = false;
+      const engine = voiceEngine();
+      if (engine) engine.cancel();
       enqueueVoice([{ tag: "VOICE", text: "Voice on. Live commentary will be spoken as new updates arrive." }]);
     } else {
       voice.queue = [];
@@ -298,6 +345,14 @@
     if (state) state.renderedSig = "";
     render(state ? state.lastMatch : null);
     return voice.on;
+  }
+  if (typeof global.speechSynthesis !== "undefined" &&
+      typeof global.speechSynthesis.addEventListener === "function") {
+    try {
+      global.speechSynthesis.addEventListener("voiceschanged", () => {
+        if (state) { state.renderedSig = ""; render(state.lastMatch); }
+      });
+    } catch (_) { /* button works with default voice anyway */ }
   }
   function bindVoiceButton(box) {
     if (voice.bound || !box || typeof box.addEventListener !== "function") return;

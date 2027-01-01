@@ -112,16 +112,37 @@ function renderMatchBanner(m){
      too, but a status ordinal that contradicts the scores loses.
    Overs shown are always the BATTING side's overs. */
 function cricketScoreParts(score){
-  const hit=String(score??"").match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
+  /* Live-feed shapes vary: "116/3", "116/3 (11.2 ov)",
+     "164/5 (20/20 ov, target 165)", "164-5", plain runs, or an
+     object {runs,wickets}. The old exact-match parser failed on
+     suffixed scores, so one side looked "not batted" and the poster
+     fell back to the feed's wrong "1st innings" during a chase. */
+  if(score&&typeof score==="object"){
+    const runs=Number(score.runs??score.total??score.score_runs);
+    if(Number.isFinite(runs)){
+      const wkts=Number(score.wickets??score.wkts??score.wickets_down);
+      return {runs,wickets:Number.isFinite(wkts)?wkts:null};
+    }
+    if(score.score!==undefined) return cricketScoreParts(score.score);
+    return null;
+  }
+  const text=String(score??"").trim();
+  const hit=text.match(/(\d+)\s*[\/-]\s*(\d+)\b/);
   if(hit) return {runs:Number(hit[1]),wickets:Number(hit[2])};
-  const plain=String(score??"").match(/^\s*(\d+)\s*$/);
+  const plain=text.match(/^\s*(\d+)\s*(?:\(|$)/);
   return plain?{runs:Number(plain[1]),wickets:null}:null;
 }
 function ballsFromOversText(overs){
-  const hit=String(overs??"").match(/^\s*(\d+)(?:\.(\d))?\s*$/);
+  /* "11.2", 11.2, "11.2 ov", "11.2/20 ov" all mean 68 balls. */
+  if(overs&&typeof overs==="object") overs=overs.overs??overs.overs_bowled??overs.value;
+  const hit=String(overs??"").trim().match(/^(\d+)(?:\.(\d))?\b/);
   if(!hit) return null;
   const balls=hit[2]===undefined?0:Number(hit[2]);
   return balls>5?null:Number(hit[1])*6+balls;
+}
+function oversFromScoreText(score){
+  const hit=String(score??"").match(/\(\s*(\d+(?:\.\d)?)\s*(?:\/\s*\d+\s*)?ov\b/i);
+  return hit?ballsFromOversText(hit[1]):null;
 }
 function oversTextFromBalls(balls){
   return balls===null||balls===undefined?"":Math.floor(balls/6)+"."+(balls%6);
@@ -143,7 +164,15 @@ function cricketSideData(m,side){
   if(!score) score=cricketScoreParts(raw[side+"_score_text"]??raw[side+"_score"]);
   const innings=Array.isArray(raw[side+"_innings"])?raw[side+"_innings"]:[];
   const latest=innings.length?innings[innings.length-1]:null;
-  let balls=latest&&latest.overs!==undefined?ballsFromOversText(latest.overs):null;
+  /* Score can also live inside the innings entry itself. */
+  if(!score&&latest) score=cricketScoreParts(latest);
+  if(score&&score.wickets===null&&latest){
+    const wkts=Number(latest.wickets??latest.wkts);
+    if(Number.isFinite(wkts)) score={runs:score.runs,wickets:wkts};
+  }
+  let balls=latest?ballsFromOversText(latest.overs??latest.overs_bowled):null;
+  if(balls===null) balls=oversFromScoreText(side==="home"?m.hs:m.as);
+  if(balls===null) balls=oversFromScoreText(raw[side+"_score_text"]);
   if(balls===null){
     const escaped=String(name||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
     const hit=String(m.info||"").match(new RegExp(escaped+"\\s+([\\d.]+)\\s+overs","i"));
@@ -157,8 +186,8 @@ function inningsInfo(m){
     balls:null,target:null,need:null,ballsLeft:null,requiredRate:null,state:""};
   if(!m||m.sport==="football") return empty;
   const raw=m.raw||{};
-  const statusText=[raw.status_text,m.minute,m.info,raw.result_text]
-    .filter(Boolean).join(" ");
+  const statusText=[raw.status_text,m.minute,m.info,raw.result_text,m.hs,m.as,
+    raw.home_score_text,raw.away_score_text].filter(Boolean).join(" ");
   const limit=cricketFormatLimit(m);
   const home=cricketSideData(m,"home"),away=cricketSideData(m,"away");
   const sides=[home,away];
