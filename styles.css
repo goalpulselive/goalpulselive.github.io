@@ -126,7 +126,7 @@ body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Aria
 :focus-visible{outline:3px solid rgba(242,109,0,.55);outline-offset:2px;border-radius:6px}
 img{max-width:100%}
 .ticker{background:linear-gradient(90deg,var(--navy),var(--navy2));font-size:13.5px;letter-spacing:.2px}
-.ticker-track{animation-duration:34s}
+.ticker-track{animation-duration:50s}
 .ticker:hover .ticker-track{animation-play-state:paused}
 .header{background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .brand-name{letter-spacing:-.8px}
