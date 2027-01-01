@@ -89,12 +89,3 @@ function renderMatchCentre(key="summary"){
 $$("[data-mc]").forEach(b=>b.onclick=()=>renderMatchCentre(b.dataset.mc));
 renderMatchCentre();
 
-// Official stream controls (voice on/off + match tabs). No pirated streams.
-(function(){
-  const player=$("#hsPlayer"); if(!player) return;
-  let videoId="pBRuJwK_cqQ", voiceOn=false;
-  const src=()=>`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=${voiceOn?0:1}&loop=1&playlist=${videoId}&playsinline=1&rel=0&controls=1&modestbranding=1`;
-  const voiceBtn=$("#hsVoice");
-  voiceBtn.onclick=()=>{voiceOn=!voiceOn;voiceBtn.textContent=voiceOn?"🔇 Voice Off":"🔊 Voice On";voiceBtn.classList.toggle("on",voiceOn);player.src=src();};
-  $$(".hs-tab").forEach(b=>b.onclick=()=>{$$(".hs-tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");videoId=b.dataset.video;$("#hsTitle").textContent=b.dataset.title;$("#hsYt").href=`https://www.youtube.com/watch?v=${videoId}`;player.src=src();});
-})();
