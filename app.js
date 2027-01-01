@@ -67,3 +67,10 @@ $("#heroPrev").onclick=()=>showHero(heroIdx-1);$("#heroNext").onclick=()=>showHe
 renderRows("#scheduleList",SCHEDULE,false);
 renderRows("#resultsList",RESULTS,true);
 renderTable("football");renderNews();renderWatch();
+
+function renderMatchCentre(key="summary"){
+  $("#mcPanel").innerHTML=MATCH_CENTRE[key];
+  $$("[data-mc]").forEach(b=>b.classList.toggle("active",b.dataset.mc===key));
+}
+$$("[data-mc]").forEach(b=>b.onclick=()=>renderMatchCentre(b.dataset.mc));
+renderMatchCentre();
