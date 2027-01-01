@@ -548,3 +548,61 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
  .poster-captain{font-size:10.5px;padding:4px 8px}
 }
 @media(prefers-reduced-motion:reduce){.poster-live,.hln-live{animation:none}}
+
+/* ===== FOUR! / SIX! big overlay + narrow poster fix (1 Jan 2027) =====
+   Boundary overlay: fixed centre screen, pops in for ~3.5s, then hides.
+   Pointer events off so it never blocks the score card. */
+#boundaryOverlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;visibility:hidden}
+#boundaryOverlay.show{opacity:1;visibility:visible}
+.boundary-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:34px 64px;border-radius:28px;text-align:center;color:#fff;background:linear-gradient(135deg,var(--boundary,#f26d00),#050d1f 130%);border:3px solid rgba(255,255,255,.85);box-shadow:0 34px 90px rgba(0,0,0,.65)}
+#boundaryOverlay.show .boundary-card{animation:boundaryPop .55s cubic-bezier(.2,1.6,.35,1) both}
+.boundary-kind{font-size:clamp(64px,14vw,150px);font-weight:900;line-height:.95;letter-spacing:2px;text-shadow:0 6px 34px rgba(0,0,0,.55)}
+.boundary-team{font-size:clamp(16px,3.4vw,26px);font-weight:900;letter-spacing:1px;text-transform:uppercase}
+@keyframes boundaryPop{0%{transform:scale(.4) rotate(-4deg);opacity:0}60%{transform:scale(1.08) rotate(1deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){#boundaryOverlay.show .boundary-card{animation:none}}
+
+/* Narrow screens (390px / 540px): score, badge and team name must never
+   overlap or clip. Score font scales with viewport, the clock column is
+   capped so a long status cannot squeeze the score under the badge, and
+   team names wrap between words only (no orphan letter on its own line). */
+@media(max-width:640px){
+ .poster-main{grid-template-columns:minmax(0,1fr) minmax(76px,auto) minmax(0,1fr)}
+ .poster-side{padding:16px 6px 14px}
+ .poster-team-name{font-size:clamp(12px,3.6vw,15px);letter-spacing:0;overflow-wrap:normal;word-break:normal}
+ .poster-names span{font-size:clamp(11px,3.2vw,13px);letter-spacing:0;overflow-wrap:normal;word-break:normal}
+ .poster-scorebar{grid-template-columns:30px minmax(0,1fr) minmax(66px,auto) minmax(0,1fr) 30px;gap:6px;padding:12px 8px}
+ .poster-badge.small{width:30px;height:30px;flex-basis:30px;font-size:11px}
+ .poster-score{font-size:clamp(18px,5.8vw,27px);letter-spacing:-1px;overflow:hidden}
+ .poster-clock{padding:0 6px;max-width:118px}
+ .poster-clock b{font-size:clamp(11px,3vw,13px);line-height:1.25}
+ .poster-clock small{font-size:8.5px;letter-spacing:.8px}
+ .boundary-card{padding:26px 34px}
+}
+@media(max-width:400px){
+ .poster-main{grid-template-columns:minmax(0,1fr) minmax(68px,auto) minmax(0,1fr)}
+ .poster-live{font-size:14px;padding:8px}
+ .poster-today{font-size:9.5px;padding:4px 6px}
+ .poster-clock{max-width:96px}
+}
+
+/* ===== Original team emblem poster sides (1 Jan 2027) =====
+   Big shield emblem in team colours with bare initials, instead of a
+   captain photo or a copied (trademarked) team logo. */
+.poster-side{justify-content:center;background:linear-gradient(165deg,color-mix(in srgb,var(--team) 88%,#020617),color-mix(in srgb,var(--team) 42%,#020617) 78%)}
+.poster-side:after{background:radial-gradient(ellipse at 50% 34%,rgba(255,255,255,.22),transparent 55%),linear-gradient(180deg,transparent 55%,rgba(2,6,23,.55))}
+.poster-emblem{position:relative;z-index:1;width:clamp(104px,13vw,152px);aspect-ratio:.88;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding-bottom:16%;clip-path:polygon(50% 0,100% 8%,100% 58%,50% 100%,0 58%,0 8%);background:linear-gradient(160deg,rgba(255,255,255,.34),transparent 42%),repeating-linear-gradient(115deg,rgba(255,255,255,.14) 0 10px,transparent 10px 22px),linear-gradient(180deg,var(--team),color-mix(in srgb,var(--team) 55%,#020617));filter:drop-shadow(0 16px 28px rgba(0,0,0,.55))}
+.poster-emblem-initials{font-size:clamp(38px,5vw,58px);font-weight:900;line-height:1;letter-spacing:1px;text-shadow:0 3px 14px rgba(0,0,0,.5)}
+.poster-emblem-ball{font-size:clamp(18px,2.4vw,26px);line-height:1}
+@media(max-width:640px){
+ .poster-emblem{width:clamp(76px,23vw,104px)}
+ .poster-emblem-initials{font-size:clamp(28px,9vw,40px)}
+ .poster-score{font-size:clamp(18px,5.2vw,27px)}
+ .poster-clock{max-width:104px}
+}
+@media(max-width:640px){.poster-clock{max-width:92px}}
+@media(max-width:400px){
+ .poster-scorebar{grid-template-columns:28px minmax(0,1fr) minmax(62px,auto) minmax(0,1fr) 28px;gap:5px;padding:12px 7px}
+ .poster-badge.small{width:28px;height:28px;flex-basis:28px;font-size:10.5px}
+ .poster-score{font-size:clamp(17px,5vw,27px)}
+ .poster-clock{max-width:88px;padding:0 5px}
+}

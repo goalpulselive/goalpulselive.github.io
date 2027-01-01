@@ -99,6 +99,115 @@ function renderMatchBanner(m){
   </div>
   <div class="hmb-meta">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}<span>● ${esc(m.minute)}</span></div>`;
 }
+/* Innings label for the poster score bar. Taken from the feed status
+   text only ("1st innings", "2nd innings", "Innings break"); if the
+   status does not say it clearly, the raw status is shown instead —
+   an innings number is never guessed. Overs come from the feed's
+   innings data / detail text for the batting side where available. */
+function inningsLabel(m){
+  const text=String(m.minute||"")+" "+String(m.info||"");
+  const hit=text.match(/\b(1st|2nd|3rd|4th)\s+innings\b/i);
+  if(hit) return hit[1].toLowerCase()+" Innings";
+  if(/innings\s+break/i.test(text)) return "Innings Break";
+  return "";
+}
+function oversLabel(m){
+  const raw=m.raw||{};
+  const sides=[["home",m.home],["away",m.away]];
+  for(const [side] of sides){
+    const innings=raw[side+"_innings"];
+    if(Array.isArray(innings)&&innings.length){
+      const latest=innings[innings.length-1];
+      if(latest&&latest.overs!==undefined&&String(latest.overs)!=="0")
+        return latest.overs+" Overs";
+    }
+  }
+  const hit=String(m.info||"").match(/([\d.]+)\s+overs/i);
+  return hit?hit[1]+" Overs":"";
+}
+function posterClockText(m){
+  if(m.sport==="football") return esc(m.minute);
+  const inn=inningsLabel(m),ov=oversLabel(m);
+  if(inn&&ov) return esc(inn)+" • "+esc(ov);
+  if(inn) return esc(inn);
+  if(ov) return esc(ov);
+  return esc(m.minute);
+}
+/* Two short lines in the score bar centre so a long status can never
+   squeeze the score under a badge on narrow screens. */
+function posterClockParts(m){
+  if(m.sport==="football") return {main:esc(m.minute),sub:"MATCH CLOCK"};
+  const inn=inningsLabel(m),ov=oversLabel(m);
+  if(inn&&ov) return {main:esc(inn),sub:esc(ov).toUpperCase()};
+  if(inn) return {main:esc(inn),sub:"OVERS / STATUS"};
+  if(ov) return {main:esc(ov),sub:"INNINGS • OVERS"};
+  return {main:esc(m.minute),sub:"INNINGS • OVERS"};
+}
+
+/* FOUR! / SIX! big overlay. The top live cricket score is tracked
+   between the 10-second checks: exactly +4 runs shows FOUR!, exactly
+   +6 shows SIX!, for about 3.5 seconds, then it hides itself. The
+   first live score seen is only a baseline (no overlay), and a match
+   change, innings change, score going down, or both sides changing
+   never triggers it. Note: the feed is checked every 10 seconds and
+   SportScore caches for up to ~60 seconds, so a boundary can appear
+   on screen a little after it was hit — it is not ball-by-ball live. */
+let boundaryBaseline=null,boundaryHideTimer=null;
+function parseRuns(score){
+  const hit=String(score??"").match(/^\s*(\d+)\s*\//);
+  return hit?Number(hit[1]):null;
+}
+function boundaryMatchKey(m){
+  return [m.sport,m.league,m.home,m.away,m.startsAt||""].join("|").toLowerCase();
+}
+function showBoundaryOverlay(kind,teamName,score,color){
+  if(typeof document==="undefined") return;
+  let el=document.querySelector("#boundaryOverlay");
+  if(!el){
+    el=document.createElement("div");
+    el.id="boundaryOverlay";
+    el.setAttribute("aria-live","polite");
+    document.body.appendChild(el);
+  }
+  el.style.setProperty("--boundary",color||"#f26d00");
+  el.innerHTML=`<div class="boundary-card"><span class="boundary-kind">${kind==="four"?"FOUR!":"SIX!"}</span><span class="boundary-team">${esc(teamName)} · ${esc(score)}</span></div>`;
+  el.classList.remove("show");
+  void el.offsetWidth; /* restart the pop animation */
+  el.classList.add("show");
+  clearTimeout(boundaryHideTimer);
+  boundaryHideTimer=setTimeout(()=>el.classList.remove("show"),3600);
+}
+function checkBoundary(m){
+  if(!m||m.sport!=="cricket"||m.status!=="live"){boundaryBaseline=null;return null;}
+  /* Only track fresh live-feed scores: the built-in snapshot / cached
+     scores must not become a baseline that a later fetch "jumps" from. */
+  if(typeof window!=="undefined"&&!window.__goalpulseLiveData) return null;
+  const key=boundaryMatchKey(m);
+  const home=parseRuns(m.hs),away=parseRuns(m.as);
+  if(!boundaryBaseline||boundaryBaseline.key!==key){
+    boundaryBaseline={key,home,away};
+    return null;
+  }
+  const prev=boundaryBaseline;
+  boundaryBaseline={key,home,away};
+  /* A side that has not batted yet shows "—" (null): null -> null is
+     no change, null -> a score is the innings change. */
+  const delta=(now,before)=>(now===null&&before===null)?0:(now===null||before===null)?null:now-before;
+  const dHome=delta(home,prev.home);
+  const dAway=delta(away,prev.away);
+  /* Innings/team change: a side appears or resets — never a boundary. */
+  if(dHome===null||dAway===null) return null;
+  let kind=null,team=null,score=null;
+  if((dHome===4||dHome===6)&&dAway===0){kind=dHome===4?"four":"six";team=m.home;score=m.hs;}
+  else if((dAway===4||dAway===6)&&dHome===0){kind=dAway===4?"four":"six";team=m.away;score=m.as;}
+  if(!kind) return null;
+  const [c1,c2]=posterColors(m);
+  showBoundaryOverlay(kind,team,score,team===m.home?c1:c2);
+  return kind;
+}
+if(typeof window!=="undefined") window.GoalPulseBoundary={checkBoundary,parseRuns,inningsLabel,oversLabel,
+  getBaseline:()=>boundaryBaseline};
+
 function renderHeroLiveNow(){
   const box=$("#heroLiveNow"); if(!box) return;
   const live=MATCHES.filter(m=>m.status==="live");
@@ -106,6 +215,7 @@ function renderHeroLiveNow(){
   const isLive=m.status==="live";
   const others=live.slice(1,4);
   syncScoreSlides(m);
+  checkBoundary(m);
   /* Match poster (original layout in the feel of a broadcast match
      poster): left team side, right team side, LIVE in the middle,
      score bar below. Rebuilt on every score refresh, so the poster
@@ -114,12 +224,16 @@ function renderHeroLiveNow(){
   const [c1,c2]=posterColors(m);
   const homePhoto=posterSidePhoto(m,m.home,"home");
   const awayPhoto=posterSidePhoto(m,m.away,"away");
+  /* Original team emblem instead of a photo or a real team logo:
+     real logos are trademarked with no usage rights, so each side
+     shows a big shield emblem in the team colours with the team
+     initials. Captain name strip stays where the captain is known. */
   const side=(name,photo,color,cls)=>`<div class="poster-side ${cls}" style="--team:${esc(color)}">
-      <img src="${esc(photo.src)}" alt="" loading="lazy" decoding="async">
-      <span class="poster-badge" style="background:${esc(color)};color:${onColor(color)}">${esc(initials(name))}</span>
+      <span class="poster-emblem" style="color:${onColor(color)}"><span class="poster-emblem-initials">${esc(initials(name))}</span><span class="poster-emblem-ball">${m.sport==="football"?"⚽":"🏏"}</span></span>
       <strong class="poster-team-name">${esc(name)}</strong>
       ${photo.captain?`<span class="poster-captain">★ Captain · ${esc(photo.captain)}</span>`:""}
     </div>`;
+  const clock=posterClockParts(m);
   box.innerHTML=`<div class="hln-head"><span class="hln-live ${isLive?"":"next"}">${isLive?"● LIVE NOW":"NEXT MATCH"}</span><span class="hln-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</span><span class="hln-updated" id="heroLiveUpdated">${isLive?"Auto updates every 10 seconds":"Live score will appear here automatically"}</span></div>
   <div class="match-poster" style="--c1:${esc(c1)};--c2:${esc(c2)}">
     <div class="poster-main">
@@ -138,13 +252,13 @@ function renderHeroLiveNow(){
     <div class="poster-scorebar">
       <span class="poster-badge small" style="background:${esc(c1)};color:${onColor(c1)}">${esc(initials(m.home))}</span>
       <b class="poster-score">${esc(m.hs)}</b>
-      <span class="poster-clock"><b>${esc(m.minute)}</b><small>${m.sport==="football"?"MATCH CLOCK":"OVERS / STATUS"}</small></span>
+      <span class="poster-clock"><b>${clock.main}</b><small>${clock.sub}</small></span>
       <b class="poster-score">${esc(m.as)}</b>
       <span class="poster-badge small" style="background:${esc(c2)};color:${onColor(c2)}">${esc(initials(m.away))}</span>
     </div>
     <div class="poster-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</div>
   </div>
-  <p class="poster-credit">Side photos: ${esc(homePhoto.credit)} · ${esc(awayPhoto.credit)}</p>
+  <p class="poster-credit">Original team emblems in team colours — no copied logos.</p>
   <div class="hln-foot"><span>${esc(m.info)} · 📍 ${esc(m.venue)}</span><a href="#match-centre">Open Match Centre →</a></div>
   ${others.length?`<div class="hln-others">${others.map(o=>`<a class="hln-mini-card" href="#live"><span class="hln-mini-head"><b>● LIVE</b><small>${o.sport==="football"?"⚽":"🏏"} ${esc(o.league)}</small></span><span class="hln-mini-row"><span>${esc(o.home)}</span><strong>${esc(o.hs)}</strong></span><span class="hln-mini-row"><span>${esc(o.away)}</span><strong>${esc(o.as)}</strong></span><span class="hln-mini-foot">${esc(o.minute)}</span></a>`).join("")}</div>`:""}`;
 }

@@ -172,8 +172,11 @@
     }
   }
 
-  function applyMatches(matches, updatedAt) {
+  function applyMatches(matches, updatedAt, fresh) {
     if (!Array.isArray(matches) || !matches.length) return false;
+    // FOUR/SIX overlay tracking starts only from a fresh live fetch,
+    // never from the built-in snapshot or cached scores.
+    if (fresh) window.__goalpulseLiveData = true;
     MATCHES = matches;
     lastSuccessfulAt = updatedAt || new Date();
     renderTicker();
@@ -235,7 +238,7 @@
       const matches = selectMatches(groups);
       if (!matches.length) throw new Error("No matches returned");
       failureCount = 0;
-      applyMatches(matches, new Date());
+      applyMatches(matches, new Date(), true);
       saveCache(matches);
       const partial = groups.length < SPORTS.length;
       const hasLive = groups.some((group) => group.some((match) => match.status === "live"));
