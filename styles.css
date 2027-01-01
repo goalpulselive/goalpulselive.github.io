@@ -267,3 +267,101 @@ footer a:hover{color:#fff;text-decoration:underline}
 .oll-note{margin:14px 0 0;color:#5b6b82;font-size:13.5px;line-height:1.55}
 @media(max-width:900px){.oll-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:560px){.official-live-links{padding:18px}.oll-grid{grid-template-columns:1fr}}
+
+/* ===== GoalPulse BROADCAST PRO theme (1 Jan 2027) =====
+   Professional dark broadcast theme. Main screen = official
+   highlights player + auto live scoreboard. IDs/JS unchanged.
+   No pirated streaming: official YouTube highlights + legal links. */
+:root{--pro-bg:#050b18;--pro-panel:#0b1730;--pro-panel2:#0e1e3d;--pro-line:rgba(148,178,255,.18);--pro-text:#eef3fb;--pro-muted:#a9b7cc;--pro-red:#e51d2e;--pro-green:#18c964}
+body{background:var(--pro-bg);color:var(--pro-text)}
+/* ticker + header */
+.ticker{background:#020617;border-bottom:2px solid var(--pro-red);color:#fff}
+.ticker b{color:#ff8a3d}
+.header{background:rgba(5,11,24,.94);border-bottom:1px solid var(--pro-line);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.header .navy{color:#fff}
+.header .tagline{color:var(--pro-muted)}
+.nav a,.nav-drop-btn{color:#dbe6f7}
+.nav a:hover,.nav-drop-btn:hover{background:rgba(242,109,0,.16);color:#fff}
+.nav-menu{background:#0b1730;border:1px solid var(--pro-line);box-shadow:0 22px 44px rgba(0,0,0,.5)}
+.searchbox input{background:#0b1730;border-color:var(--pro-line);color:#fff}
+.searchbox input::placeholder{color:#8296b3}
+.searchbox button{background:linear-gradient(135deg,#f26d00,#ff8a3d)}
+/* hero: main screen */
+.hero{grid-template-columns:minmax(320px,.78fr) minmax(520px,1.22fr);gap:30px;padding:42px 3% 36px;background:linear-gradient(90deg,rgba(3,10,24,.96) 0%,rgba(3,10,24,.88) 42%,rgba(3,10,24,.55) 100%),url("images/hero-cricket-action.jpg") center/cover no-repeat}
+.hero-text{color:#fff}
+.eyebrow{background:rgba(229,29,46,.14);border:1px solid rgba(229,29,46,.45);color:#ffb3ba}
+.hero h1{color:#fff;text-transform:uppercase;letter-spacing:-.5px}
+.hero h1 span{color:#ff8a3d}
+.hero p{color:#c9d8f2}
+.hero-points{color:#fff}
+.hero-points b{color:#fff}
+.hero-points span{color:var(--pro-muted)}
+.hero-points span+span{border-left-color:var(--pro-line)}
+.hero-stream{background:#020617;border:1px solid rgba(255,138,61,.45);border-radius:24px;box-shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 4px rgba(242,109,0,.08)}
+.hs-head{background:linear-gradient(90deg,#0b1730,#13294f)}
+.hs-live{background:var(--pro-red);letter-spacing:.6px}
+.hs-controls{background:#071226}
+.hs-note{background:#071226;color:#c9d8f2}
+.hero-live-now{background:linear-gradient(120deg,#081426,#0e2147 60%,#3a0d16);border:1px solid var(--pro-line);border-left:6px solid var(--pro-red)}
+.official-live-links{background:var(--pro-panel);border:1px solid var(--pro-line)}
+.oll-head strong{color:#fff}
+.oll-head small,.oll-note{color:var(--pro-muted)}
+.oll-grid a{background:linear-gradient(120deg,#0e2147,#13294f);border:1px solid var(--pro-line)}
+/* categories */
+.cats{background:var(--pro-bg)}
+.cat-card{background:var(--pro-panel);border:1px solid var(--pro-line);color:#fff}
+.cat-card:hover{border-color:#f26d00;box-shadow:0 14px 30px rgba(0,0,0,.4)}
+/* sections + cards */
+.section{color:var(--pro-text)}
+.section.alt{background:#081426}
+.sec-head h2{color:#fff;text-transform:uppercase;letter-spacing:-.3px}
+.sec-head h2:before,.sec-head h2:after{background:linear-gradient(90deg,transparent,#f26d00)}
+.sec-head h2:after{background:linear-gradient(90deg,#f26d00,transparent)}
+.sec-head p,.note,.muted{color:var(--pro-muted)}
+.card{background:linear-gradient(180deg,var(--pro-panel2),var(--pro-panel));border:1px solid var(--pro-line);color:var(--pro-text);box-shadow:0 14px 32px rgba(0,0,0,.35)}
+.card h3,.news-body h3,.photo-card.dark figcaption b{color:#fff}
+.card-top,.card-foot,.news-body p,.photo-card.dark figcaption span,.photo-credit{color:var(--pro-muted)}
+.team-row{border-bottom-color:var(--pro-line)}
+.score{color:#fff}
+.minute{color:#ff8a3d}
+.tab{background:var(--pro-panel);border-color:var(--pro-line);color:#dbe6f7}
+.row{background:var(--pro-panel);border-color:var(--pro-line)}
+.when strong,.teams{color:#fff}
+.teams small{color:var(--pro-muted)}
+.chip{background:rgba(242,109,0,.16);color:#ffb26b}
+.ft{color:#fff}
+.table-wrap{border-color:var(--pro-line);background:var(--pro-panel)}
+th{background:#020617;color:#ffb26b;text-transform:uppercase;font-size:13px;letter-spacing:.6px}
+td{border-bottom-color:var(--pro-line);color:#e8eef8}
+tbody tr:nth-child(even) td{background:rgba(255,255,255,.03)}
+tbody tr:hover td{background:rgba(242,109,0,.12)}
+.live-api-status{background:var(--pro-panel);border-color:var(--pro-line);color:#dbe6f7}
+.live-attribution a{background:#f26d00}
+.api-box{background:linear-gradient(120deg,#081426,#0e2147)}
+.api-box h2{color:#fff}
+.api-card{background:var(--pro-panel);border-color:var(--pro-line)}
+.api-card p{color:var(--pro-muted)}
+/* match centre */
+.match-centre{background:var(--pro-bg)}
+.mc-shell{background:var(--pro-panel);border-color:var(--pro-line);box-shadow:0 26px 60px rgba(0,0,0,.5)}
+.mc-scoreboard{background:radial-gradient(circle at 50% 0,rgba(242,109,0,.18),transparent 45%),var(--pro-panel)}
+.mc-team strong{color:#fff}
+.mc-team small,.mc-vs span,.mc-small,.mc-note{color:var(--pro-muted)}
+.mc-score{color:#fff}
+.mc-strip span{background:#081426;border-color:var(--pro-line);color:#c9d8f2}
+.mc-strip b{color:#ffb26b}
+.mc-panel article{background:#081426;border-color:var(--pro-line)}
+.mc-panel h3{color:#fff}
+.mc-panel p{color:#c9d8f2}
+.mc-kpis span{background:var(--pro-panel2);color:var(--pro-muted)}
+.mc-list li{border-bottom-color:var(--pro-line)}
+.mc-info dt{color:#ffb26b}.mc-info dd{color:#c9d8f2}
+.mc-table-wrap{border-color:var(--pro-line)}
+.mc-table th{background:#020617}
+.mc-table td{border-bottom-color:var(--pro-line);color:#e8eef8}
+.mc-table .mc-total{background:rgba(242,109,0,.14)}
+.mc-commentary li{border-bottom-color:var(--pro-line)}
+.mc-squad{color:#c9d8f2}
+footer{background:#020617;border-top:1px solid var(--pro-line)}
+@media(max-width:980px){.hero{grid-template-columns:1fr}}
+@media(max-width:640px){.hero{padding:30px 5% 28px}.hero h1{font-size:38px}.hs-head strong{font-size:14px}}
