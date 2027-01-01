@@ -56,6 +56,12 @@
       : state === "fallback"
         ? "Live feed unavailable • Showing last checked scores"
         : "Connecting… Auto check every 10 seconds";
+    const heroScoreUpdated = $("#heroScoreUpdated");
+    if (heroScoreUpdated) heroScoreUpdated.textContent = state === "live" && lastSuccessfulAt
+      ? `Updated ${pktTime(lastSuccessfulAt)} • Auto check every 10 seconds`
+      : state === "fallback"
+        ? "Live feed unavailable • Showing last checked scores"
+        : "Connecting… Auto check every 10 seconds";
     const hero = $("#heroLiveStatus");
     if (hero) hero.textContent = state === "live"
       ? `● AUTO LIVE SCORES • UPDATED ${pktTime(lastSuccessfulAt || new Date())}`
@@ -68,7 +74,8 @@
     const score = match[`${side}_score_text`] ?? match[`${side}_score`];
     const innings = match[`${side}_innings`];
     const latest = Array.isArray(innings) && innings.length ? innings[innings.length - 1] : null;
-    if (match.status === "live" && clean(score) === "0/0" && latest && String(latest.overs) === "0") return "—";
+    if (match.status === "live" && clean(score) === "0/0" && latest &&
+        ["0", "0.0"].includes(String(latest.overs))) return "—";
     if (score !== null && score !== undefined && clean(score) !== "") return clean(score);
     return match.status === "upcoming" ? (side === "home" ? "v" : "") : "—";
   }
@@ -97,7 +104,7 @@
       `Starts ${pktDateTime(match.time)}`
     ].filter(Boolean).join(" • ");
 
-    return {
+    const normalized = {
       sport,
       league: clean(match.competition, sport === "football" ? "Football" : "Cricket"),
       minute,
@@ -115,6 +122,20 @@
       sourceUrl: match.url ? `https://sportscore.com${match.url}` : "https://sportscore.com/",
       raw: match
     };
+    /* Sab auto: the feed status text can say "1st innings" during a
+       chase. Derive innings/overs/target from the scores (commentary.js
+       inningsInfo, loaded before this file) and show that everywhere —
+       poster, cards, ticker and Match Centre all read `minute`. */
+    if (sport === "cricket" && status === "live" &&
+        typeof window !== "undefined" && window.GoalPulseCommentary &&
+        typeof window.GoalPulseCommentary.inningsInfo === "function") {
+      const info = window.GoalPulseCommentary.inningsInfo(normalized);
+      if (info.label) {
+        normalized.minute = info.overs ? `${info.label} • ${info.overs}` : info.label;
+        normalized.innings = info;
+      }
+    }
+    return normalized;
   }
 
   function rank(match) {

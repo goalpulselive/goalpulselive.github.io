@@ -99,59 +99,214 @@ function renderMatchBanner(m){
   </div>
   <div class="hmb-meta">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}<span>● ${esc(m.minute)}</span></div>`;
 }
-/* Innings label for the poster score bar. Taken from the feed status
-   text only ("1st innings", "2nd innings", "Innings break"); if the
-   status does not say it clearly, the raw status is shown instead —
-   an innings number is never guessed. Overs come from the feed's
-   innings data / detail text for the batting side where available. */
-function inningsLabel(m){
-  const text=String(m.minute||"")+" "+String(m.info||"");
-  const hit=text.match(/\b(1st|2nd|3rd|4th)\s+innings\b/i);
-  if(hit) return hit[1].toLowerCase()+" Innings";
-  if(/innings\s+break/i.test(text)) return "Innings Break";
-  return "";
+/* ===== Automatic innings / overs / target (sab auto) =====
+   The innings is derived from the SCORES themselves, never from
+   home/away and never blindly from the feed status text (the feed
+   said "1st innings" while Melbourne Renegades 83/2 were chasing
+   Sydney Sixers 164/5 — that is the 2nd innings):
+   - both teams have a score and one innings is complete (all out
+     or full overs) while the other side is batting = 2nd innings,
+     target = completed score + 1;
+   - only one team has batted = 1st innings;
+   - "innings break" / chase / target / "won by" status text is read
+     too, but a status ordinal that contradicts the scores loses.
+   Overs shown are always the BATTING side's overs. */
+function cricketScoreParts(score){
+  const hit=String(score??"").match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
+  if(hit) return {runs:Number(hit[1]),wickets:Number(hit[2])};
+  const plain=String(score??"").match(/^\s*(\d+)\s*$/);
+  return plain?{runs:Number(plain[1]),wickets:null}:null;
 }
-function oversLabel(m){
+function ballsFromOversText(overs){
+  const hit=String(overs??"").match(/^\s*(\d+)(?:\.(\d))?\s*$/);
+  if(!hit) return null;
+  const balls=hit[2]===undefined?0:Number(hit[2]);
+  return balls>5?null:Number(hit[1])*6+balls;
+}
+function oversTextFromBalls(balls){
+  return balls===null||balls===undefined?"":Math.floor(balls/6)+"."+(balls%6);
+}
+function cricketFormatLimit(m){
   const raw=m.raw||{};
-  const sides=[["home",m.home],["away",m.away]];
-  for(const [side] of sides){
-    const innings=raw[side+"_innings"];
-    if(Array.isArray(innings)&&innings.length){
-      const latest=innings[innings.length-1];
-      if(latest&&latest.overs!==undefined&&String(latest.overs)!=="0")
-        return latest.overs+" Overs";
-    }
+  const declared=Number(raw.overs_limit||raw.max_overs||raw.format_overs);
+  if(declared===20||declared===50) return declared;
+  const text=(String(m.league||"")+" "+String(m.info||"")+" "+
+    String(raw.competition||"")+" "+String(raw.format||"")).toLowerCase();
+  if(/\bt20\b|big bash|\bbbl\b|\bpsl\b|pakistan super league|\bipl\b|twenty20/.test(text)) return 20;
+  if(/\bodi\b|one day|one-day/.test(text)) return 50;
+  return null;
+}
+function cricketSideData(m,side){
+  const raw=m.raw||{};
+  const name=side==="home"?m.home:m.away;
+  let score=cricketScoreParts(side==="home"?m.hs:m.as);
+  if(!score) score=cricketScoreParts(raw[side+"_score_text"]??raw[side+"_score"]);
+  const innings=Array.isArray(raw[side+"_innings"])?raw[side+"_innings"]:[];
+  const latest=innings.length?innings[innings.length-1]:null;
+  let balls=latest&&latest.overs!==undefined?ballsFromOversText(latest.overs):null;
+  if(balls===null){
+    const escaped=String(name||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    const hit=String(m.info||"").match(new RegExp(escaped+"\\s+([\\d.]+)\\s+overs","i"));
+    if(hit) balls=ballsFromOversText(hit[1]);
   }
-  const hit=String(m.info||"").match(/([\d.]+)\s+overs/i);
-  return hit?hit[1]+" Overs":"";
+  return {side,name,score,balls,inningsCount:innings.length,
+    started:!!score&&(score.runs>0||(score.wickets||0)>0||(balls||0)>0)};
+}
+function inningsInfo(m){
+  const empty={label:"",number:null,battingSide:null,battingName:"",overs:"",
+    balls:null,target:null,need:null,ballsLeft:null,requiredRate:null,state:""};
+  if(!m||m.sport==="football") return empty;
+  const raw=m.raw||{};
+  const statusText=[raw.status_text,m.minute,m.info,raw.result_text]
+    .filter(Boolean).join(" ");
+  const limit=cricketFormatLimit(m);
+  const home=cricketSideData(m,"home"),away=cricketSideData(m,"away");
+  const sides=[home,away];
+  const complete=s=>!!s.score&&((s.score.wickets||0)>=10||
+    (limit!==null&&s.balls!==null&&s.balls>=limit*6));
+  /* A 0/0 side whose innings entry exists has just started batting —
+     but only trust that when the other innings is already complete
+     (or the status says chase/target), so pre-filled empty innings
+     entries before the match cannot fake a 2nd innings. */
+  const chaseHint=/\bchase\b|\btarget\b|\b2nd\s+innings\b/i.test(statusText);
+  for(const s of sides){
+    const other=s===home?away:home;
+    if(!s.started&&s.score&&s.inningsCount>0&&(complete(other)||chaseHint))
+      s.started=true;
+  }
+  const batted=sides.filter(s=>s.started);
+  const explicitTarget=(()=>{const hit=statusText.match(/target\s*(?:of\s*)?(\d+)/i);
+    return hit?Number(hit[1]):null;})();
+  const ordinalHit=statusText.match(/\b(1st|2nd|3rd|4th)\s+innings\b/i);
+  const statusOrdinal=ordinalHit?{ "1st":1,"2nd":2,"3rd":3,"4th":4 }[ordinalHit[1].toLowerCase()]:null;
+  const finished=m.status==="finished"||/\bwon by\b|\bmatch (?:tied|drawn|abandoned)\b/i.test(statusText);
+  const breakNow=/innings\s+break/i.test(statusText)&&!finished;
+  const totalInningsEntries=home.inningsCount+away.inningsCount;
+
+  let number=null,batting=null,state="";
+  if(finished&&(batted.length||m.status==="finished")){
+    state="finished";
+    number=batted.length>=2?2:(statusOrdinal||(batted.length?1:null));
+    batting=batted.length>=2?(complete(home)&&!complete(away)?away:
+      complete(away)&&!complete(home)?home:
+      (home.score&&away.score?(home.score.runs>away.score.runs?home:away):batted[0]))
+      :batted[0]||null;
+  }else if(breakNow){
+    state="break";
+    number=batted.length>=1?batted.length+1:(statusOrdinal?statusOrdinal+1:2);
+    batting=sides.find(s=>!s.started)||null;
+  }else if(batted.length>=2){
+    /* Both scores on the board in a limited-overs match can only be
+       the chase — whatever the status text claims. In a multi-innings
+       (Test) match the innings entries count the innings instead. */
+    number=totalInningsEntries>=3?totalInningsEntries:2;
+    state="chase";
+    if(complete(home)&&!complete(away)) batting=away;
+    else if(complete(away)&&!complete(home)) batting=home;
+    else if(totalInningsEntries>=3)
+      batting=home.inningsCount>away.inningsCount?home:
+        away.inningsCount>home.inningsCount?away:null;
+    else batting=home.score.runs<=away.score.runs?home:away;
+  }else if(batted.length===1){
+    const done=batted[0],other=done===home?away:home;
+    if((complete(done)&&chaseHint)||explicitTarget!==null){
+      number=2;state="chase";batting=other;
+    }else{
+      number=1;state="first";batting=done;
+    }
+  }else if(statusOrdinal){
+    number=statusOrdinal;state=number>=2?"chase":"first";
+  }
+  if(!number&&!state) return empty;
+
+  const otherSide=batting?(batting===home?away:home):null;
+  let target=null;
+  if(explicitTarget!==null||state==="chase"||state==="break"){
+    if(explicitTarget!==null) target=explicitTarget;
+    else if(otherSide&&otherSide.score) target=otherSide.score.runs+1;
+    else if(state==="break"&&batted.length===1) target=batted[0].score.runs+1;
+  }
+  const balls=batting?batting.balls:null;
+  let overs=balls!==null?oversTextFromBalls(balls)+" Overs":"";
+  if(!overs&&batted.length===1){
+    const hit=String(m.minute||"").match(/^\s*([\d.]+)\s*ov\b/i);
+    if(hit) overs=hit[1]+" Overs";
+  }
+  const need=(target!==null&&batting&&batting.score&&state==="chase")
+    ?Math.max(0,target-batting.score.runs):null;
+  const ballsLeft=(limit!==null&&balls!==null&&state==="chase")
+    ?Math.max(0,limit*6-balls):null;
+  const requiredRate=(need!==null&&ballsLeft)
+    ?Number((need/(ballsLeft/6)).toFixed(2)):null;
+  const ordinal=n=>n===1?"1st":n===2?"2nd":n===3?"3rd":n+"th";
+  const label=state==="finished"?"Match Finished":
+    state==="break"?"Innings Break":
+    number?ordinal(number)+" Innings":"";
+  return {label,number,battingSide:batting?batting.side:null,
+    battingName:batting?batting.name:"",overs,balls,target,need,
+    ballsLeft,requiredRate,state,limit};
+}
+function inningsLabel(m){return inningsInfo(m).label;}
+function oversLabel(m){return inningsInfo(m).overs;}
+/* One auto line under the score bar: target / need / balls left in a
+   chase, target at the break, result when finished. Empty otherwise. */
+function posterTargetText(m){
+  if(!m||m.sport==="football") return "";
+  const info=inningsInfo(m);
+  if(info.state==="chase"&&info.target!==null){
+    let text=`TARGET ${info.target}`;
+    if(info.need!==null) text+=` • ${esc(info.battingName)} need ${info.need}`;
+    if(info.ballsLeft!==null) text+=` from ${info.ballsLeft} balls`;
+    if(info.requiredRate!==null) text+=` • RRR ${info.requiredRate.toFixed(2)}`;
+    return text;
+  }
+  if(info.state==="break"&&info.target!==null)
+    return `INNINGS BREAK • TARGET ${info.target} when play resumes`;
+  if(info.state==="finished"){
+    const raw=m.raw||{};
+    const result=String(raw.result_text||"").trim();
+    if(result) return esc(result);
+    if(info.target!==null&&info.battingName)
+      return `TARGET WAS ${info.target}`;
+  }
+  return "";
 }
 function posterClockText(m){
   if(m.sport==="football") return esc(m.minute);
-  const inn=inningsLabel(m),ov=oversLabel(m);
-  if(inn&&ov) return esc(inn)+" • "+esc(ov);
-  if(inn) return esc(inn);
-  if(ov) return esc(ov);
+  const info=inningsInfo(m);
+  if(info.label&&info.overs) return esc(info.label)+" • "+esc(info.overs);
+  if(info.label) return esc(info.label);
+  if(info.overs) return esc(info.overs);
   return esc(m.minute);
 }
 /* Two short lines in the score bar centre so a long status can never
    squeeze the score under a badge on narrow screens. */
 function posterClockParts(m){
   if(m.sport==="football") return {main:esc(m.minute),sub:"MATCH CLOCK"};
-  const inn=inningsLabel(m),ov=oversLabel(m);
-  if(inn&&ov) return {main:esc(inn),sub:esc(ov).toUpperCase()};
-  if(inn) return {main:esc(inn),sub:"OVERS / STATUS"};
-  if(ov) return {main:esc(ov),sub:"INNINGS • OVERS"};
+  const info=inningsInfo(m);
+  if(info.label&&info.overs) return {main:esc(info.label),sub:esc(info.overs).toUpperCase()};
+  if(info.label) return {main:esc(info.label),sub:"OVERS / STATUS"};
+  if(info.overs) return {main:esc(info.overs),sub:"INNINGS • OVERS"};
   return {main:esc(m.minute),sub:"INNINGS • OVERS"};
 }
 
-/* FOUR! / SIX! big overlay. The top live cricket score is tracked
-   between the 10-second checks: exactly +4 runs shows FOUR!, exactly
-   +6 shows SIX!, for about 3.5 seconds, then it hides itself. The
-   first live score seen is only a baseline (no overlay), and a match
+/* FOUR! / SIX! / WICKET! / runs big overlay.
+   The top live cricket score is tracked between the 10-second checks
+   using BOTH the runs delta and the balls (overs) delta, because the
+   feed is polled and SportScore caches for up to ~60 seconds: several
+   balls often arrive in one update, so an exact +4/+6 alone missed
+   real boundaries and could also claim false ones. Rules (shared
+   with commentary.js classifyScoreDelta, so overlay and commentary
+   always agree):
+   - one ball +4 = FOUR!, one ball +6 = SIX!;
+   - grouped update of 4+ runs = big "8 RUNS" update, never a false
+     FOUR/SIX claim;
+   - wicket(s) = big WICKET! overlay.
+   The first fresh live score is only a baseline (no overlay); a match
    change, innings change, score going down, or both sides changing
-   never triggers it. Note: the feed is checked every 10 seconds and
-   SportScore caches for up to ~60 seconds, so a boundary can appear
-   on screen a little after it was hit — it is not ball-by-ball live. */
+   never triggers it. Snapshot/cached scores never become a baseline.
+   Truth: because of the feed cache the overlay can appear a little
+   after the boundary was hit — it is not ball-by-ball instant. */
 let boundaryBaseline=null,boundaryHideTimer=null;
 function parseRuns(score){
   const hit=String(score??"").match(/^\s*(\d+)\s*\//);
@@ -160,7 +315,18 @@ function parseRuns(score){
 function boundaryMatchKey(m){
   return [m.sport,m.league,m.home,m.away,m.startsAt||""].join("|").toLowerCase();
 }
-function showBoundaryOverlay(kind,teamName,score,color){
+function classifyBoundaryDelta(dRuns,dWkts,dBalls){
+  const shared=typeof window!=="undefined"&&window.GoalPulseCommentary&&
+    window.GoalPulseCommentary.classifyScoreDelta;
+  if(shared) return shared(dRuns,dWkts,dBalls);
+  if(dRuns<0||dWkts<0||(dBalls!==null&&dBalls<0)) return {kind:null,label:""};
+  if(dWkts>0) return {kind:"wicket",label:dWkts>1?dWkts+" WICKETS!":"WICKET!"};
+  if(dBalls===1&&dRuns===4) return {kind:"four",label:"FOUR!"};
+  if(dBalls===1&&dRuns===6) return {kind:"six",label:"SIX!"};
+  if(dRuns>=4) return {kind:"runs",label:dRuns+" RUNS"};
+  return {kind:null,label:""};
+}
+function showBoundaryOverlay(kind,label,teamName,score,color,detail){
   if(typeof document==="undefined") return;
   let el=document.querySelector("#boundaryOverlay");
   if(!el){
@@ -170,12 +336,30 @@ function showBoundaryOverlay(kind,teamName,score,color){
     document.body.appendChild(el);
   }
   el.style.setProperty("--boundary",color||"#f26d00");
-  el.innerHTML=`<div class="boundary-card"><span class="boundary-kind">${kind==="four"?"FOUR!":"SIX!"}</span><span class="boundary-team">${esc(teamName)} · ${esc(score)}</span></div>`;
+  const long=String(label||"").length>6?" long":"";
+  el.innerHTML=`<div class="boundary-card"><span class="boundary-kind${long}">${esc(label)}</span><span class="boundary-team">${esc(teamName)} · ${esc(score)}${detail?" · "+esc(detail):""}</span></div>`;
   el.classList.remove("show");
   void el.offsetWidth; /* restart the pop animation */
   el.classList.add("show");
   clearTimeout(boundaryHideTimer);
-  boundaryHideTimer=setTimeout(()=>el.classList.remove("show"),3600);
+  boundaryHideTimer=setTimeout(()=>el.classList.remove("show"),4200);
+}
+/* Console-only demo to verify the overlay visuals, e.g.
+   GoalPulseBoundary.demo("six") — deliberately NO demo button on
+   the live page. */
+function boundaryDemo(kind){
+  const samples={four:["FOUR!","Melbourne Renegades","91/2","#d71920","8.0 overs"],
+    six:["SIX!","Melbourne Renegades","97/2","#d71920","8.1 overs"],
+    wicket:["WICKET!","Melbourne Renegades","97/3","#d71920","8.2 overs"],
+    runs:["8 RUNS","Melbourne Renegades","105/3","#d71920","9.0 overs"]};
+  const sample=samples[kind]||samples.six;
+  showBoundaryOverlay(kind,sample[0],sample[1],sample[2],sample[3],sample[4]);
+  return kind;
+}
+function boundarySideState(m,side){
+  const data=cricketSideData(m,side);
+  if(!data.score) return null;
+  return {runs:data.score.runs,wickets:data.score.wickets,balls:data.balls};
 }
 function checkBoundary(m){
   if(!m||m.sport!=="cricket"||m.status!=="live"){boundaryBaseline=null;return null;}
@@ -183,31 +367,60 @@ function checkBoundary(m){
      scores must not become a baseline that a later fetch "jumps" from. */
   if(typeof window!=="undefined"&&!window.__goalpulseLiveData) return null;
   const key=boundaryMatchKey(m);
-  const home=parseRuns(m.hs),away=parseRuns(m.as);
+  const home=boundarySideState(m,"home"),away=boundarySideState(m,"away");
   if(!boundaryBaseline||boundaryBaseline.key!==key){
     boundaryBaseline={key,home,away};
     return null;
   }
   const prev=boundaryBaseline;
   boundaryBaseline={key,home,away};
-  /* A side that has not batted yet shows "—" (null): null -> null is
-     no change, null -> a score is the innings change. */
-  const delta=(now,before)=>(now===null&&before===null)?0:(now===null||before===null)?null:now-before;
-  const dHome=delta(home,prev.home);
-  const dAway=delta(away,prev.away);
-  /* Innings/team change: a side appears or resets — never a boundary. */
-  if(dHome===null||dAway===null) return null;
-  let kind=null,team=null,score=null;
-  if((dHome===4||dHome===6)&&dAway===0){kind=dHome===4?"four":"six";team=m.home;score=m.hs;}
-  else if((dAway===4||dAway===6)&&dHome===0){kind=dAway===4?"four":"six";team=m.away;score=m.as;}
-  if(!kind) return null;
-  const [c1,c2]=posterColors(m);
-  showBoundaryOverlay(kind,team,score,team===m.home?c1:c2);
-  return kind;
+  const sides=[
+    {name:m.home,score:m.hs,cur:home,before:prev.home,colorIndex:0},
+    {name:m.away,score:m.as,cur:away,before:prev.away,colorIndex:1}
+  ];
+  /* A side appearing = innings change; a side vanishing = correction.
+     Neither is ever a boundary. */
+  if(sides.some(s=>(!s.before&&s.cur)||(s.before&&!s.cur))) return null;
+  const changed=sides.filter(s=>s.cur&&s.before&&
+    (s.cur.runs!==s.before.runs||s.cur.wickets!==s.before.wickets||
+     (s.cur.balls!==null&&s.before.balls!==null&&s.cur.balls!==s.before.balls)));
+  /* Only the batting side may change; both sides changing is a feed
+     correction / innings swap, not an event we can name. */
+  if(changed.length!==1) return null;
+  const s=changed[0];
+  const dRuns=s.cur.runs-s.before.runs;
+  const dWkts=(s.cur.wickets??0)-(s.before.wickets??0);
+  const dBalls=(s.cur.balls!==null&&s.before.balls!==null)
+    ?s.cur.balls-s.before.balls:null;
+  const event=classifyBoundaryDelta(dRuns,dWkts,dBalls);
+  if(!event.kind) return null;
+  const colors=posterColors(m);
+  const detail=s.cur.balls!==null?oversTextFromBalls(s.cur.balls)+" overs":"";
+  showBoundaryOverlay(event.kind,event.label,s.name,s.score,
+    colors[s.colorIndex],detail);
+  return event.kind;
 }
 if(typeof window!=="undefined") window.GoalPulseBoundary={checkBoundary,parseRuns,inningsLabel,oversLabel,
+  inningsInfo,posterTargetText,posterClockParts,classifyBoundaryDelta,
+  demo:boundaryDemo,showBoundaryOverlay,
   getBaseline:()=>boundaryBaseline};
 
+
+/* Compact live score card inside the hero text column (user asked
+   "Yahan pe score card add kar do" on the hero screenshot). Rendered
+   from the SAME top live match object as the poster on every refresh,
+   so both always agree. Whole card links to Match Centre. */
+function renderHeroScoreCard(m,isLive,c1,c2){
+  const card=$("#heroScoreCard"); if(!card||!m) return;
+  const clock=posterClockParts(m);
+  const target=posterTargetText(m);
+  const row=(name,score,color)=>`<span class="hsc-row"><span class="hsc-badge" style="background:${esc(color)};color:${onColor(color)}">${esc(initials(name))}</span><span class="hsc-team">${esc(name)}</span><strong class="hsc-score">${esc(score)}</strong></span>`;
+  card.innerHTML=`<span class="hsc-head"><span class="hsc-live ${isLive?"":"next"}">${isLive?"● LIVE":"NEXT MATCH"}</span><span class="hsc-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</span></span>
+  ${row(m.home,m.hs,c1)}
+  ${row(m.away,m.as,c2)}
+  <span class="hsc-meta"><b>${clock.main}${clock.sub?" • "+clock.sub:""}</b>${target?`<span>${target}</span>`:""}</span>
+  <span class="hsc-foot"><span id="heroScoreUpdated">${isLive?"Auto updates every 10 seconds":"Live score will appear here automatically"}</span><span class="hsc-open">Match Centre →</span></span>`;
+}
 function renderHeroLiveNow(){
   const box=$("#heroLiveNow"); if(!box) return;
   const live=MATCHES.filter(m=>m.status==="live");
@@ -217,6 +430,7 @@ function renderHeroLiveNow(){
   syncScoreSlides(m);
   checkBoundary(m);
   if(window.GoalPulseCommentary) window.GoalPulseCommentary.updateAndRender(m,{fresh:!!window.__goalpulseLiveData});
+  if(window.GoalPulsePlayers) window.GoalPulsePlayers.update(m);
   /* Match poster (original layout in the feel of a broadcast match
      poster): left team side, right team side, LIVE in the middle,
      score bar below. Rebuilt on every score refresh, so the poster
@@ -235,6 +449,7 @@ function renderHeroLiveNow(){
       ${photo.captain?`<span class="poster-captain">★ Captain · ${esc(photo.captain)}</span>`:""}
     </div>`;
   const clock=posterClockParts(m);
+  renderHeroScoreCard(m,isLive,c1,c2);
   box.innerHTML=`<div class="hln-head"><span class="hln-live ${isLive?"":"next"}">${isLive?"● LIVE NOW":"NEXT MATCH"}</span><span class="hln-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</span><span class="hln-updated" id="heroLiveUpdated">${isLive?"Auto updates every 10 seconds":"Live score will appear here automatically"}</span></div>
   <div class="match-poster" style="--c1:${esc(c1)};--c2:${esc(c2)}">
     <div class="poster-main">
@@ -257,6 +472,7 @@ function renderHeroLiveNow(){
       <b class="poster-score">${esc(m.as)}</b>
       <span class="poster-badge small" style="background:${esc(c2)};color:${onColor(c2)}">${esc(initials(m.away))}</span>
     </div>
+    ${posterTargetText(m)?`<div class="poster-target">${posterTargetText(m)}</div>`:""}
     <div class="poster-league">${m.sport==="football"?"⚽":"🏏"} ${esc(m.league)}</div>
   </div>
   <p class="poster-credit">Original team emblems in team colours — no copied logos.</p>

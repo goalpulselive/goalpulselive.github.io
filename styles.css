@@ -511,6 +511,7 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
 .poster-clock b{color:#fff;font-size:clamp(16px,2vw,24px);line-height:1.1;white-space:normal;overflow-wrap:break-word}
 .poster-clock small{color:#ffb26b;font-weight:900;font-size:10.5px;letter-spacing:1.2px}
 .poster-league{background:linear-gradient(90deg,#ffd21f,#ffb26b);color:#0b1220;font-weight:900;font-style:italic;text-align:center;font-size:clamp(15px,1.9vw,21px);padding:10px 16px;overflow-wrap:break-word}
+.poster-target{background:#7f1d1d;color:#fff;font-weight:900;text-align:center;letter-spacing:.4px;font-size:clamp(12px,1.6vw,17px);line-height:1.35;padding:8px 12px;overflow-wrap:break-word}
 .poster-credit{margin:8px 2px 0;color:#c9d8f2;font-size:11px;font-weight:600}
 @media(max-width:640px){
  .hero .hero-score-stage .hero-live-now{padding-top:20px}
@@ -549,14 +550,16 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
 }
 @media(prefers-reduced-motion:reduce){.poster-live,.hln-live{animation:none}}
 
-/* ===== FOUR! / SIX! big overlay + narrow poster fix (1 Jan 2027) =====
-   Boundary overlay: fixed centre screen, pops in for ~3.5s, then hides.
+/* ===== FOUR! / SIX! / WICKET! / runs big overlay (1 Jan 2027) =====
+   Boundary overlay: fixed centre screen, pops in for ~4.2s, then hides.
+   Long labels (WICKET!, 8 RUNS) use a smaller clamp so they never clip.
    Pointer events off so it never blocks the score card. */
 #boundaryOverlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;visibility:hidden}
 #boundaryOverlay.show{opacity:1;visibility:visible}
-.boundary-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:34px 64px;border-radius:28px;text-align:center;color:#fff;background:linear-gradient(135deg,var(--boundary,#f26d00),#050d1f 130%);border:3px solid rgba(255,255,255,.85);box-shadow:0 34px 90px rgba(0,0,0,.65)}
+.boundary-card{display:flex;flex-direction:column;align-items:center;gap:8px;box-sizing:border-box;max-width:94vw;padding:34px 64px;border-radius:28px;text-align:center;color:#fff;background:linear-gradient(135deg,var(--boundary,#f26d00),#050d1f 130%);border:3px solid rgba(255,255,255,.85);box-shadow:0 34px 90px rgba(0,0,0,.65)}
 #boundaryOverlay.show .boundary-card{animation:boundaryPop .55s cubic-bezier(.2,1.6,.35,1) both}
-.boundary-kind{font-size:clamp(64px,14vw,150px);font-weight:900;line-height:.95;letter-spacing:2px;text-shadow:0 6px 34px rgba(0,0,0,.55)}
+.boundary-kind{font-size:clamp(64px,14vw,150px);white-space:nowrap;font-weight:900;line-height:.95;letter-spacing:2px;text-shadow:0 6px 34px rgba(0,0,0,.55)}
+.boundary-kind.long{font-size:clamp(44px,10.5vw,112px)}
 .boundary-team{font-size:clamp(16px,3.4vw,26px);font-weight:900;letter-spacing:1px;text-transform:uppercase}
 @keyframes boundaryPop{0%{transform:scale(.4) rotate(-4deg);opacity:0}60%{transform:scale(1.08) rotate(1deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){#boundaryOverlay.show .boundary-card{animation:none}}
@@ -635,3 +638,60 @@ a.hln-photo-credit[href]:hover{color:#fff;text-decoration:underline}
  .lc-head small{flex-basis:100%}
 }
 @media(prefers-reduced-motion:reduce){.lc-live{animation:none}}
+
+/* Voice On/Off button in the commentary head */
+.lc-voice-btn{margin-left:auto;background:#12294f;color:#fff;border:1.5px solid rgba(255,255,255,.45);border-radius:999px;padding:9px 16px;font-weight:900;font-size:13.5px;cursor:pointer;white-space:nowrap;transition:background .2s,border-color .2s}
+.lc-voice-btn:hover{border-color:#ffb26b}
+.lc-voice-btn.on{background:#e51d2e;border-color:#ff8a94;box-shadow:0 0 0 3px rgba(229,29,46,.35)}
+.lc-voice-btn:disabled{opacity:.65;cursor:not-allowed}
+@media(max-width:640px){.lc-voice-btn{margin-left:0;padding:9px 14px;font-size:13px}}
+
+/* ===== Hero live score card in the hero text column (1 Jan 2027) =====
+   Compact card under the hero points, same top live match as the
+   poster, auto-updated with it. Whole card links to Match Centre. */
+.hero-score-card{display:block;margin-top:26px;max-width:520px;background:linear-gradient(120deg,rgba(8,20,38,.92),rgba(14,33,71,.88) 60%,rgba(58,13,22,.9));border:1px solid rgba(255,255,255,.22);border-left:6px solid #e51d2e;border-radius:18px;padding:16px 18px 13px;color:#fff;text-decoration:none;box-shadow:0 22px 48px rgba(0,0,0,.45);box-sizing:border-box}
+.hero-score-card:hover{border-color:rgba(255,178,107,.75)}
+.hsc-wait{font-weight:800;color:#dbe6f7}
+.hsc-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.hsc-live{background:#e51d2e;color:#fff;font-weight:900;letter-spacing:.8px;font-size:12.5px;padding:6px 12px;border-radius:999px;animation:liveBlink 1.4s ease-in-out infinite;white-space:nowrap}
+.hsc-live.next{background:#f26d00;animation:none}
+.hsc-league{font-weight:900;color:#ffb26b;font-size:14px;overflow-wrap:break-word;min-width:0}
+.hsc-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-top:1px solid rgba(255,255,255,.14)}
+.hsc-badge{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;flex:none}
+.hsc-team{font-weight:800;font-size:17px;line-height:1.25;overflow-wrap:break-word;min-width:0}
+.hsc-score{font-size:28px;font-weight:900;letter-spacing:.5px;white-space:nowrap}
+.hsc-meta{display:flex;flex-direction:column;gap:3px;margin-top:10px;color:#ffd9a8;font-size:13.5px;line-height:1.45;overflow-wrap:break-word}
+.hsc-meta b{color:#fff;font-size:14.5px}
+.hsc-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid rgba(255,255,255,.14);color:#9fb6d9;font-size:12px;font-weight:700}
+.hsc-open{color:#ffb26b;font-weight:900;white-space:nowrap}
+@media(max-width:980px){.hero-score-card{max-width:none}}
+@media(max-width:640px){.hero-score-card{margin-top:22px;padding:15px 15px 12px;border-radius:16px}.hsc-row{grid-template-columns:38px minmax(0,1fr) auto;gap:10px}.hsc-badge{width:38px;height:38px;font-size:12.5px}.hsc-team{font-size:15.5px}.hsc-score{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.hsc-live{animation:none}}
+
+/* Players section: who is batting/bowling, next batter, out players.
+   Names appear only when the free feed (or a verified XI) provides
+   them; otherwise the cards say so plainly. */
+.live-players{grid-column:1/-1;background:linear-gradient(120deg,#081426,#0e2147 60%,#123524);border:1px solid rgba(255,255,255,.16);border-left:6px solid #12805c;border-radius:22px;padding:20px 24px 16px;color:#fff;box-shadow:0 22px 48px rgba(0,0,0,.45);min-width:0}
+.pl-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.pl-live{background:#e51d2e;color:#fff;font-weight:900;letter-spacing:.8px;font-size:13px;padding:7px 13px;border-radius:999px;animation:liveBlink 1.4s ease-in-out infinite;white-space:nowrap}
+.pl-live.next{background:#f26d00;animation:none}
+.pl-head strong{font-size:clamp(19px,2.2vw,26px);letter-spacing:.2px}
+.pl-head small{color:#8fe3c0;font-weight:800;font-size:13px;overflow-wrap:break-word;min-width:0}
+.pl-situation{margin:10px 0 4px;color:#ffd9a8;font-weight:800;font-size:15px;line-height:1.5;overflow-wrap:break-word}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px;margin-top:14px}
+.pl-card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:14px 16px;min-width:0}
+.pl-card h3{margin:0 0 8px;font-size:15px;letter-spacing:.3px;color:#8fe3c0;overflow-wrap:break-word}
+.pl-list{list-style:none;margin:0;padding:0}
+.pl-list li{padding:6px 0;border-top:1px solid rgba(255,255,255,.1);font-size:15px;line-height:1.5;color:#f2f6ff;overflow-wrap:break-word}
+.pl-list li:first-child{border-top:0;padding-top:0}
+.pl-empty{margin:0;color:#c9d8f2;font-size:14px;line-height:1.55;overflow-wrap:break-word}
+.pl-note{margin:14px 0 4px;color:#9fb6d9;font-size:13px;line-height:1.55;overflow-wrap:break-word}
+.pl-note a{color:#ffb26b;font-weight:800}
+@media(max-width:640px){
+ .live-players{padding:18px 16px 12px;border-radius:18px}
+ .pl-grid{grid-template-columns:1fr;gap:10px}
+ .pl-card{padding:12px 14px}
+ .pl-list li{font-size:14.5px}
+ .pl-head small{flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce){.pl-live{animation:none}}

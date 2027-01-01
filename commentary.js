@@ -76,6 +76,128 @@
     if (/\bodi\b|one day|one-day/.test(text)) return 50;
     return null;
   }
+  /* Automatic innings / target from the scores themselves — same rule
+     as the poster (app.js inningsInfo): both teams scored with one
+     innings complete = 2nd innings chase, one team scored = 1st
+     innings. A feed status ordinal that contradicts the scores
+     (e.g. "1st innings" during a chase) is ignored. Home/away never
+     decides the innings. */
+  function inningsInfo(m) {
+    const empty = { label: "", number: null, battingSide: null, battingName: "",
+      overs: "", balls: null, target: null, need: null, ballsLeft: null,
+      requiredRate: null, state: "" };
+    if (!m || m.sport === "football") return empty;
+    const raw = m.raw || {};
+    const statusText = [raw.status_text, m.minute, m.info, raw.result_text]
+      .filter(Boolean).join(" ");
+    const limit = formatOversLimit(m);
+    const sideData = (side) => {
+      let score = parseCricketScore(side === "home" ? m.hs : m.as);
+      if (!score) score = parseCricketScore(raw[side + "_score_text"] ?? raw[side + "_score"]);
+      const innings = Array.isArray(raw[side + "_innings"]) ? raw[side + "_innings"] : [];
+      const balls = sideOversBalls(m, side);
+      return { side, name: side === "home" ? m.home : m.away, score, balls,
+        inningsCount: innings.length,
+        started: !!score && (score.runs > 0 || score.wickets > 0 || (balls || 0) > 0) };
+    };
+    const home = sideData("home"), away = sideData("away");
+    const sides = [home, away];
+    const complete = (s) => !!s.score && (s.score.wickets >= 10 ||
+      (limit !== null && s.balls !== null && s.balls >= limit * 6));
+    const chaseHint = /\bchase\b|\btarget\b|\b2nd\s+innings\b/i.test(statusText);
+    for (const s of sides) {
+      const other = s === home ? away : home;
+      if (!s.started && s.score && s.inningsCount > 0 && (complete(other) || chaseHint))
+        s.started = true;
+    }
+    const batted = sides.filter((s) => s.started);
+    const targetHit = statusText.match(/target\s*(?:of\s*)?(\d+)/i);
+    const explicitTarget = targetHit ? Number(targetHit[1]) : null;
+    const ordinalHit = statusText.match(/\b(1st|2nd|3rd|4th)\s+innings\b/i);
+    const statusOrdinal = ordinalHit
+      ? { "1st": 1, "2nd": 2, "3rd": 3, "4th": 4 }[ordinalHit[1].toLowerCase()] : null;
+    const finished = m.status === "finished" ||
+      /\bwon by\b|\bmatch (?:tied|drawn|abandoned)\b/i.test(statusText);
+    const breakNow = /innings\s+break/i.test(statusText) && !finished;
+    const totalEntries = home.inningsCount + away.inningsCount;
+
+    let number = null, batting = null, state = "";
+    if (finished && (batted.length || m.status === "finished")) {
+      state = "finished";
+      number = batted.length >= 2 ? 2 : (statusOrdinal || (batted.length ? 1 : null));
+      batting = batted.length >= 2
+        ? (complete(home) && !complete(away) ? away
+          : complete(away) && !complete(home) ? home
+          : (home.score && away.score
+              ? (home.score.runs > away.score.runs ? home : away) : batted[0]))
+        : batted[0] || null;
+    } else if (breakNow) {
+      state = "break";
+      number = batted.length >= 1 ? batted.length + 1 : (statusOrdinal ? statusOrdinal + 1 : 2);
+      batting = sides.find((s) => !s.started) || null;
+    } else if (batted.length >= 2) {
+      number = totalEntries >= 3 ? totalEntries : 2;
+      state = "chase";
+      if (complete(home) && !complete(away)) batting = away;
+      else if (complete(away) && !complete(home)) batting = home;
+      else if (totalEntries >= 3)
+        batting = home.inningsCount > away.inningsCount ? home
+          : away.inningsCount > home.inningsCount ? away : null;
+      else batting = home.score.runs <= away.score.runs ? home : away;
+    } else if (batted.length === 1) {
+      const done = batted[0], other = done === home ? away : home;
+      if ((complete(done) && chaseHint) || explicitTarget !== null) {
+        number = 2; state = "chase"; batting = other;
+      } else {
+        number = 1; state = "first"; batting = done;
+      }
+    } else if (statusOrdinal) {
+      number = statusOrdinal; state = number >= 2 ? "chase" : "first";
+    }
+    if (!number && !state) return empty;
+
+    const otherSide = batting ? (batting === home ? away : home) : null;
+    let target = null;
+    if (explicitTarget !== null || state === "chase" || state === "break") {
+      if (explicitTarget !== null) target = explicitTarget;
+      else if (otherSide && otherSide.score) target = otherSide.score.runs + 1;
+      else if (state === "break" && batted.length === 1) target = batted[0].score.runs + 1;
+    }
+    const balls = batting ? batting.balls : null;
+    const need = (target !== null && batting && batting.score && state === "chase")
+      ? Math.max(0, target - batting.score.runs) : null;
+    const ballsLeft = (limit !== null && balls !== null && state === "chase")
+      ? Math.max(0, limit * 6 - balls) : null;
+    const requiredRate = (need !== null && ballsLeft)
+      ? Number((need / (ballsLeft / 6)).toFixed(2)) : null;
+    const ordinal = (n) => n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : n + "th";
+    const label = state === "finished" ? "Match Finished"
+      : state === "break" ? "Innings Break"
+      : number ? ordinal(number) + " Innings" : "";
+    return { label, number, battingSide: batting ? batting.side : null,
+      battingName: batting ? batting.name : "",
+      overs: balls !== null ? oversTextFromBalls(balls) + " Overs" : "",
+      balls, target, need, ballsLeft, requiredRate, state, limit };
+  }
+  /* Short auto situation line for commentary entries, e.g.
+     "2nd Innings — Melbourne Renegades need 82 from 77 balls, target 165." */
+  function situationText(m) {
+    const info = inningsInfo(m);
+    if (!info.label) return "";
+    let text = info.label;
+    if (info.overs && info.state !== "break") text += ", " + info.overs.toLowerCase();
+    if (info.state === "chase" && info.target !== null) {
+      text += " — target " + info.target;
+      if (info.need !== null && info.battingName)
+        text += ", " + info.battingName + " need " + info.need +
+          (info.ballsLeft !== null ? " from " + info.ballsLeft + " balls" : "") +
+          (info.requiredRate !== null
+            ? ", required run rate " + info.requiredRate.toFixed(2) : "");
+    } else if (info.state === "break" && info.target !== null) {
+      text += " — target " + info.target + " when play resumes";
+    }
+    return text + ".";
+  }
   function clockText(now) {
     try {
       return new Intl.DateTimeFormat("en-GB", {
@@ -89,17 +211,113 @@
   function scoreLine(m) {
     return m.home + " " + m.hs + " vs " + m.away + " " + m.as;
   }
+  let entrySeq = 0;
   function addEntry(list, tag, text, meta, now) {
-    list.push({ tag, text, meta: meta || "", time: clockText(now) });
+    list.push({ id: ++entrySeq, tag, text, meta: meta || "", time: clockText(now) });
+  }
+
+
+  /* ===== Voice commentary (browser speechSynthesis) =====
+     Default OFF: browsers require a user tap before speech, and no
+     sound should start by surprise. Only entries created AFTER voice
+     is turned on are spoken, one at a time from a queue. Turning
+     voice off cancels speech and clears the queue. */
+  const EXCITED_TAGS = /^(FOUR|SIX|WICKET|GOAL|\d+ RUNS)$/;
+  const voice = { on: false, queue: [], speaking: false, engine: null, bound: false };
+
+  function browserEngine() {
+    if (typeof global.speechSynthesis === "undefined" ||
+        typeof global.SpeechSynthesisUtterance === "undefined") return null;
+    return {
+      speak(text, opts, done) {
+        const u = new global.SpeechSynthesisUtterance(text);
+        u.lang = "en-GB";
+        u.rate = opts.rate;
+        u.pitch = opts.pitch;
+        u.volume = 1;
+        try {
+          const voices = global.speechSynthesis.getVoices() || [];
+          const en = voices.find((v) => /^en[-_]/i.test(v.lang || "")) ||
+                     voices.find((v) => /english/i.test(v.name || ""));
+          if (en) u.voice = en;
+        } catch (_) { /* default voice is fine */ }
+        let finished = false;
+        const finish = () => { if (!finished) { finished = true; done(); } };
+        u.onend = finish;
+        u.onerror = finish;
+        global.speechSynthesis.speak(u);
+      },
+      cancel() { try { global.speechSynthesis.cancel(); } catch (_) {} }
+    };
+  }
+  function voiceEngine() {
+    if (!voice.engine) voice.engine = browserEngine();
+    return voice.engine;
+  }
+  function voiceSupported() { return !!voiceEngine(); }
+
+  /* Make score text speak naturally: 164/5 -> "164 for 5". */
+  function spokenText(entry) {
+    return String(entry.text || "")
+      .replace(/(\d+)\s*\/\s*(\d+)/g, "$1 for $2")
+      .replace(/\bvs\b/g, "versus")
+      .replace(/\bov\b/g, "overs")
+      .replace(/[—–]/g, ", ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  function pumpVoice() {
+    if (!voice.on || voice.speaking || !voice.queue.length) return;
+    const engine = voiceEngine();
+    if (!engine) { voice.queue = []; return; }
+    const entry = voice.queue.shift();
+    voice.speaking = true;
+    const excited = EXCITED_TAGS.test(entry.tag || "");
+    engine.speak(spokenText(entry),
+      { rate: excited ? 1.06 : 0.98, pitch: excited ? 1.18 : 1.0 },
+      () => { voice.speaking = false; pumpVoice(); });
+  }
+  function enqueueVoice(entries) {
+    if (!voice.on) return;
+    for (const e of entries) voice.queue.push(e);
+    /* Never build a long backlog: keep only the newest few. */
+    if (voice.queue.length > 6) voice.queue = voice.queue.slice(-6);
+    pumpVoice();
+  }
+  function setVoice(on) {
+    if (on && !voiceSupported()) { voice.on = false; return false; }
+    voice.on = !!on;
+    if (voice.on) {
+      enqueueVoice([{ tag: "VOICE", text: "Voice on. Live commentary will be spoken as new updates arrive." }]);
+    } else {
+      voice.queue = [];
+      voice.speaking = false;
+      const engine = voiceEngine();
+      if (engine) engine.cancel();
+    }
+    if (state) state.renderedSig = "";
+    render(state ? state.lastMatch : null);
+    return voice.on;
+  }
+  function bindVoiceButton(box) {
+    if (voice.bound || !box || typeof box.addEventListener !== "function") return;
+    voice.bound = true;
+    box.addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("#lcVoiceBtn") : null;
+      if (!btn || btn.disabled) return;
+      setVoice(!voice.on);
+    });
   }
 
   function baselineEntry(m, snap, now) {
     const list = [];
     if (m.status === "live") {
+      const situation = snap.sport !== "football" ? situationText(m) : "";
       addEntry(list, "LIVE",
         m.home + " vs " + m.away + " is live in the " + m.league + ". " +
-        scoreLine(m) + (snap.sport !== "football" && m.minute ? " — " + m.minute + "." : ".") +
-        " Auto commentary is now following the live score updates.",
+        scoreLine(m) + ". " +
+        (situation ? situation + " " : "") +
+        "Auto commentary is now following the live score updates.",
         m.sport === "football" ? m.minute : "", now);
     } else if (m.status === "finished") {
       addEntry(list, "RESULT", scoreLine(m) + " in the " + m.league + ".", m.minute, now);
@@ -110,6 +328,28 @@
         m.minute, now);
     }
     return list;
+  }
+
+
+  /* Shared score-delta classification for the big overlay (app.js) and
+     commentary, so both always agree. The feed is polled every 10
+     seconds and SportScore caches up to ~60 seconds, so several balls
+     often arrive in ONE update: an exact +4/+6 over several balls is
+     NOT proof of a boundary. Only one ball (dBalls === 1) with +4/+6
+     is FOUR!/SIX!. A grouped update of 4+ runs shows a truthful
+     "8 RUNS" big update instead of a false boundary claim. Unknown
+     balls (null) also cannot prove a boundary, so it is "4 RUNS". */
+  function classifyScoreDelta(dRuns, dWkts, dBalls) {
+    if (dRuns === null || dRuns === undefined || dWkts === null || dWkts === undefined)
+      return { kind: null, label: "" };
+    if (dRuns < 0 || dWkts < 0 || (dBalls !== null && dBalls !== undefined && dBalls < 0))
+      return { kind: null, label: "" }; /* score correction, not an event */
+    if (dWkts > 0)
+      return { kind: "wicket", label: dWkts > 1 ? dWkts + " WICKETS!" : "WICKET!" };
+    if (dBalls === 1 && dRuns === 4) return { kind: "four", label: "FOUR!" };
+    if (dBalls === 1 && dRuns === 6) return { kind: "six", label: "SIX!" };
+    if (dRuns >= 4) return { kind: "runs", label: dRuns + " RUNS" };
+    return { kind: null, label: "" };
   }
 
   function cricketEvents(m, prev, snap, now) {
@@ -126,8 +366,10 @@
       !/innings\s+break/i.test(prev.statusText);
 
     if (inningsBreak) {
+      const situation = situationText(m);
       addEntry(list, "BREAK",
-        "Innings break in the " + m.league + ". " + scoreLine(m) + ".",
+        "Innings break in the " + m.league + ". " + scoreLine(m) + "." +
+        (situation ? " " + situation : ""),
         "", now);
     }
     /* A side appearing with a score = the chase / next innings has begun. */
@@ -135,7 +377,7 @@
       if (s.other) {
         const target = s.other.runs + 1;
         addEntry(list, "CHASE",
-          s.name + " begin the chase. Target " + target + " — " + s.name +
+          "2nd innings: " + s.name + " begin the chase. Target " + target + " — " + s.name +
           " are " + s.score + ".", oversTextFromBalls(s.balls) ? oversTextFromBalls(s.balls) + " ov" : "", now);
       }
     }
@@ -148,18 +390,28 @@
       const ovMeta = s.balls !== null ? oversTextFromBalls(s.balls) + " ov" : "";
       if (dRuns < 0 || dWkts < 0) continue; /* score correction, not an event */
 
-      if (dWkts > 0) {
+      const event = classifyScoreDelta(dRuns, dWkts, dBalls);
+      if (event.kind === "wicket") {
         addEntry(list, "WICKET",
-          "WICKET! " + s.name + (dWkts > 1 ? " lose " + dWkts + " wickets" : " lose a wicket") +
+          event.label + " " + s.name + (dWkts > 1 ? " lose " + dWkts + " wickets" : " lose a wicket") +
+          (dRuns > 0 ? " and add " + dRuns + (dRuns === 1 ? " run" : " runs") : "") +
           " — now " + s.score + (ovMeta ? " after " + ovMeta.replace(" ov", " overs") : "") + ".",
           ovMeta, now);
-      } else if (dRuns === 4 && (dBalls === null || dBalls <= 1)) {
+      } else if (event.kind === "four") {
         addEntry(list, "FOUR",
           "FOUR! " + s.name + " find the boundary and move to " + s.score + ".",
           ovMeta, now);
-      } else if (dRuns === 6 && (dBalls === null || dBalls <= 1)) {
+      } else if (event.kind === "six") {
         addEntry(list, "SIX",
           "SIX! Big hit from " + s.name + " — they move to " + s.score + ".",
+          ovMeta, now);
+      } else if (event.kind === "runs") {
+        /* Grouped update: several balls arrived together, so say the
+           runs total — never claim a boundary we cannot prove. */
+        addEntry(list, dRuns + " RUNS",
+          event.label + "! " + s.name + " add " + dRuns + " runs since the last update" +
+          (dBalls !== null && dBalls > 1 ? " (" + dBalls + " balls)" : "") +
+          " and move to " + s.score + ".",
           ovMeta, now);
       } else if (dRuns > 0) {
         addEntry(list, "RUNS",
@@ -226,9 +478,11 @@
     const now = opts.now || new Date();
     const snap = snapshot(m);
     if (!state || state.key !== snap.key) {
-      state = { key: snap.key, prev: snap, entries: baselineEntry(m, snap, now), renderedSig: "" };
+      state = { key: snap.key, prev: snap, entries: baselineEntry(m, snap, now), renderedSig: "", lastMatch: m };
+      enqueueVoice(state.entries);
       return state.entries;
     }
+    state.lastMatch = m;
     const prev = state.prev;
     let fresh = [];
     if (snap.status !== prev.status) {
@@ -242,8 +496,20 @@
       }
     } else if (snap.statusText && prev.statusText && snap.statusText !== prev.statusText &&
                /half|break|innings|stumps|tea|lunch/i.test(snap.statusText)) {
-      addEntry(fresh, "STATUS",
-        snap.statusText + " — " + scoreLine(m) + ".", m.minute, now);
+      /* Never repeat a feed innings ordinal that contradicts the
+         scores — show the auto-derived situation instead. */
+      const info = snap.sport !== "football" ? inningsInfo(m) : null;
+      const ordinalHit = snap.statusText.match(/\b(1st|2nd|3rd|4th)\s+innings\b/i);
+      const statusOrdinal = ordinalHit
+        ? { "1st": 1, "2nd": 2, "3rd": 3, "4th": 4 }[ordinalHit[1].toLowerCase()] : null;
+      if (info && statusOrdinal && info.number && statusOrdinal !== info.number) {
+        const situation = situationText(m);
+        if (situation) addEntry(fresh, "STATUS",
+          situation + " " + scoreLine(m) + ".", "", now);
+      } else {
+        addEntry(fresh, "STATUS",
+          snap.statusText + " — " + scoreLine(m) + ".", m.minute, now);
+      }
     }
     if (snap.status === "live") {
       fresh = fresh.concat(snap.sport === "football"
@@ -252,6 +518,7 @@
     }
     if (fresh.length) {
       state.entries = state.entries.concat(fresh).slice(-MAX_ENTRIES);
+      enqueueVoice(fresh);
     }
     state.prev = snap;
     return state.entries;
@@ -261,9 +528,12 @@
     if (typeof document === "undefined") return;
     const box = document.querySelector("#liveCommentary");
     if (!box) return;
+    bindVoiceButton(box);
+    if (m && state) state.lastMatch = m;
     const entries = state ? state.entries : [];
     const sig = (state ? state.key : "") + "|" + entries.length + "|" +
-      (entries.length ? entries[entries.length - 1].text : "");
+      (entries.length ? entries[entries.length - 1].text : "") +
+      "|voice:" + (voiceSupported() ? (voice.on ? "on" : "off") : "unsupported");
     if (state && state.renderedSig === sig) return;
     if (state) state.renderedSig = sig;
     const isLive = m && m.status === "live";
@@ -276,6 +546,12 @@
       '<div class="lc-head"><span class="lc-live' + (isLive ? "" : " next") + '">' +
       (isLive ? "● LIVE UPDATES" : "MATCH UPDATES") + "</span>" +
       "<strong>Auto Commentary</strong>" +
+      (voiceSupported()
+        ? '<button type="button" id="lcVoiceBtn" class="lc-voice-btn' + (voice.on ? " on" : "") +
+          '" aria-pressed="' + (voice.on ? "true" : "false") + '">' +
+          (voice.on ? "🔊 Voice On — tap to stop" : "🔇 Voice Off — tap to listen") + "</button>"
+        : '<button type="button" id="lcVoiceBtn" class="lc-voice-btn" disabled ' +
+          'title="Voice is not supported in this browser">🔇 Voice not supported in this browser</button>') +
       (m ? "<small>" + esc(m.home) + " vs " + esc(m.away) + " • " + esc(m.league) + "</small>" : "") +
       "</div>" +
       '<p class="lc-note">Generated automatically from live score updates checked every 10 seconds — ' +
@@ -293,9 +569,16 @@
 
   const api = {
     update, render, updateAndRender, snapshot,
-    parseCricketScore, ballsFromOvers, formatOversLimit,
+    parseCricketScore, ballsFromOvers, formatOversLimit, classifyScoreDelta,
+    inningsInfo, situationText,
     getEntries: () => (state ? state.entries.slice() : []),
-    reset: () => { state = null; }
+    reset: () => { state = null; },
+    setVoice, voiceSupported, spokenText,
+    isVoiceOn: () => voice.on,
+    voiceQueueLength: () => voice.queue.length + (voice.speaking ? 1 : 0),
+    _setVoiceEngineForTest: (engine) => {
+      voice.engine = engine; voice.on = false; voice.queue = []; voice.speaking = false;
+    }
   };
   global.GoalPulseCommentary = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
